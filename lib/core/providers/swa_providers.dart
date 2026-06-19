@@ -54,6 +54,13 @@ Map<String, dynamic> _buildQueryParams(PropertySearchParams p) {
   if (p.minBedrooms != null) q['bedrooms'] = p.minBedrooms;
   if (p.isPromoted != null) q['is_promoted'] = p.isPromoted;
   if (p.agentId != null && p.agentId!.isNotEmpty) q['agent_id'] = p.agentId;
+  // Recherche par rayon géo : les 3 paramètres sont envoyés ensemble
+  // (l'API renvoie 400 si seul un sous-ensemble est fourni).
+  if (p.hasGeoSearch) {
+    q['lat'] = p.lat;
+    q['lng'] = p.lng;
+    q['radius_km'] = p.radiusKm;
+  }
   return q;
 }
 
@@ -96,6 +103,116 @@ final swaPropertiesProvider =
     rethrow;
   }
 });
+
+// ─── Propriétés paginées (scroll infini) ────────────────────────────────────
+
+/// État accumulé pour le scroll infini de la liste des propriétés.
+class SwaPropertiesPageState {
+  final List<Property> items;
+  final PageMeta? meta;
+  final bool isLoading; // chargement de la 1re page
+  final bool isLoadingMore; // chargement d'une page suivante
+  final Object? error;
+
+  const SwaPropertiesPageState({
+    this.items = const [],
+    this.meta,
+    this.isLoading = false,
+    this.isLoadingMore = false,
+    this.error,
+  });
+
+  bool get hasMore => meta?.hasMore ?? false;
+  int get total => meta?.total ?? items.length;
+
+  SwaPropertiesPageState copyWith({
+    List<Property>? items,
+    PageMeta? meta,
+    bool? isLoading,
+    bool? isLoadingMore,
+    Object? error,
+    bool clearError = false,
+  }) {
+    return SwaPropertiesPageState(
+      items: items ?? this.items,
+      meta: meta ?? this.meta,
+      isLoading: isLoading ?? this.isLoading,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+/// Notifier gérant la pagination/scroll infini d'une recherche de propriétés.
+/// La clé de famille correspond aux filtres ; la page courante est gérée en
+/// interne et incrémentée à chaque `loadMore()`.
+class SwaPropertiesNotifier extends StateNotifier<SwaPropertiesPageState> {
+  SwaPropertiesNotifier(this._dio, this._params)
+      : super(const SwaPropertiesPageState()) {
+    loadFirst();
+  }
+
+  final Dio _dio;
+  final PropertySearchParams _params;
+  int _page = 1;
+
+  Future<void> loadFirst() async {
+    _page = 1;
+    state = const SwaPropertiesPageState(isLoading: true);
+    try {
+      final (items, meta) = await _fetchPage(1);
+      state = SwaPropertiesPageState(items: items, meta: meta);
+    } catch (e) {
+      state = SwaPropertiesPageState(error: e);
+    }
+  }
+
+  Future<void> refresh() => loadFirst();
+
+  Future<void> loadMore() async {
+    if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
+    state = state.copyWith(isLoadingMore: true, clearError: true);
+    final nextPage = _page + 1;
+    try {
+      final (items, meta) = await _fetchPage(nextPage);
+      _page = nextPage;
+      state = state.copyWith(
+        items: [...state.items, ...items],
+        meta: meta,
+        isLoadingMore: false,
+      );
+    } catch (e) {
+      state = state.copyWith(isLoadingMore: false, error: e);
+    }
+  }
+
+  Future<(List<Property>, PageMeta)> _fetchPage(int page) async {
+    final params = _params.copyWith(page: page);
+    final response = await _dio.get(
+      '/swa/properties',
+      queryParameters: _buildQueryParams(params),
+    );
+    final data = response.data;
+    final map = data is Map<String, dynamic> ? data : <String, dynamic>{};
+    final items = _parseList<Property>(
+      data,
+      'properties',
+      (json) => Property.fromJson(json),
+    );
+    final meta = PageMeta.fromResponse(
+      map,
+      fallbackPage: page,
+      fallbackLimit: params.limit,
+      itemCount: items.length,
+    );
+    return (items, meta);
+  }
+}
+
+final swaPropertiesPaginatedProvider = StateNotifierProvider.family<
+    SwaPropertiesNotifier, SwaPropertiesPageState, PropertySearchParams>(
+  (ref, params) => SwaPropertiesNotifier(ref.watch(dioProvider), params),
+);
 
 final swaPropertyProvider =
     FutureProvider.family<Property?, String>((ref, propertyId) async {

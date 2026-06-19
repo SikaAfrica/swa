@@ -7,11 +7,13 @@ import '../../../core/config/swa_environment.dart';
 class SwaPropertyGrid extends StatelessWidget {
   final List<Property> properties;
   final Function(Property) onPropertyTap;
+  final ScrollController? controller;
 
   const SwaPropertyGrid({
     super.key,
     required this.properties,
     required this.onPropertyTap,
+    this.controller,
   });
 
   @override
@@ -26,6 +28,7 @@ class SwaPropertyGrid extends StatelessWidget {
         final cardHeight = imageHeight + contentHeight;
 
         return GridView.builder(
+          controller: controller,
           padding: SwaTheme.paddingMedium,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
@@ -166,6 +169,19 @@ class _PropertyCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (property.formattedDistance != null) ...[
+                        const SizedBox(width: 4),
+                        Icon(Icons.near_me, size: 11, color: SwaTheme.primary),
+                        const SizedBox(width: 2),
+                        Text(
+                          property.formattedDistance!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: SwaTheme.primary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

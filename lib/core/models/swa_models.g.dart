@@ -44,6 +44,7 @@ Property _$PropertyFromJson(Map<String, dynamic> json) => Property(
       viewCount: (json['view_count'] as num?)?.toInt() ?? 0,
       favoriteCount: (json['favorite_count'] as num?)?.toInt() ?? 0,
       contactCount: (json['contact_count'] as num?)?.toInt() ?? 0,
+      distanceKm: (json['distance_km'] as num?)?.toDouble(),
     );
 
 Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
@@ -74,6 +75,7 @@ Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
       'view_count': instance.viewCount,
       'favorite_count': instance.favoriteCount,
       'contact_count': instance.contactCount,
+      'distance_km': instance.distanceKm,
     };
 
 const _$PropertyTypeEnumMap = {
@@ -354,6 +356,9 @@ PropertySearchParams _$PropertySearchParamsFromJson(
       sortBy: json['sortBy'] as String?,
       sortOrder: json['sortOrder'] as String?,
       agentId: json['agent_id'] as String?,
+      lat: (json['lat'] as num?)?.toDouble(),
+      lng: (json['lng'] as num?)?.toDouble(),
+      radiusKm: (json['radius_km'] as num?)?.toDouble(),
       page: (json['page'] as num?)?.toInt() ?? 1,
       limit: (json['limit'] as num?)?.toInt() ?? 20,
     );
@@ -383,6 +388,9 @@ Map<String, dynamic> _$PropertySearchParamsToJson(
       'sortBy': instance.sortBy,
       'sortOrder': instance.sortOrder,
       'agent_id': instance.agentId,
+      'lat': instance.lat,
+      'lng': instance.lng,
+      'radius_km': instance.radiusKm,
       'page': instance.page,
       'limit': instance.limit,
     };

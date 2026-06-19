@@ -69,9 +69,49 @@ class SwaApiService {
     final list = map[listKey];
     if (list is List) {
       final items = list.whereType<Map<String, dynamic>>().map(fromJson).toList();
-      return ApiResponse<List<T>>(success: true, message: 'OK', data: items);
+      return ApiResponse<List<T>>(
+        success: true,
+        message: 'OK',
+        data: items,
+        pagination: _extractPagination(map, itemCount: items.length),
+      );
     }
     return ApiResponse<List<T>>(success: true, message: 'OK', data: const []);
+  }
+
+  /// Construit un [PaginationInfo] à partir du bloc de pagination de l'API
+  /// (`total`, `total_pages`, `has_more`, `page`, `limit`). Retourne null si
+  /// aucune information de pagination n'est présente.
+  PaginationInfo? _extractPagination(Map<String, dynamic> map, {required int itemCount}) {
+    final nested = map['pagination'];
+    final Map<String, dynamic> src =
+        nested is Map<String, dynamic> ? nested : map;
+
+    final hasPagination = src.containsKey('total') ||
+        src.containsKey('total_pages') ||
+        src.containsKey('has_more') ||
+        src.containsKey('page');
+    if (!hasPagination) return null;
+
+    int? asInt(dynamic v) =>
+        v is num ? v.toInt() : (v is String ? int.tryParse(v) : null);
+
+    final page = asInt(src['page']) ?? 1;
+    final limit = asInt(src['limit']) ?? (itemCount > 0 ? itemCount : 20);
+    final total = asInt(src['total']) ?? itemCount;
+    final totalPages = asInt(src['total_pages']) ??
+        (limit > 0 ? ((total + limit - 1) ~/ limit) : 1);
+    final dynamic rawHasMore = src['has_more'] ?? src['hasNext'];
+    final hasNext = rawHasMore is bool ? rawHasMore : page < totalPages;
+
+    return PaginationInfo(
+      page: page,
+      limit: limit,
+      total: total,
+      totalPages: totalPages,
+      hasNext: hasNext,
+      hasPrev: page > 1,
+    );
   }
 
   ApiResponse<bool> _parseSuccessOnly(dynamic raw) {
@@ -521,8 +561,14 @@ class SwaApiService {
     if (params.isPromoted != null) queryParams['isPromoted'] = params.isPromoted;
     if (params.sortBy != null) queryParams['sortBy'] = params.sortBy;
     if (params.sortOrder != null) queryParams['sortOrder'] = params.sortOrder;
-    if (params.page != null) queryParams['page'] = params.page;
-    if (params.limit != null) queryParams['limit'] = params.limit;
+    // Recherche par rayon géo : envoyer les 3 paramètres ensemble.
+    if (params.hasGeoSearch) {
+      queryParams['lat'] = params.lat;
+      queryParams['lng'] = params.lng;
+      queryParams['radius_km'] = params.radiusKm;
+    }
+    queryParams['page'] = params.page;
+    queryParams['limit'] = params.limit;
     
     return queryParams;
   }
