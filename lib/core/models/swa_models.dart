@@ -86,6 +86,9 @@ class Property {
   final int favoriteCount;
   @JsonKey(name: 'contact_count')
   final int contactCount;
+  // Distance (km) renvoyée par l'API lors d'une recherche par rayon géo.
+  @JsonKey(name: 'distance_km')
+  final double? distanceKm;
 
   const Property({
     required this.id,
@@ -115,6 +118,7 @@ class Property {
     this.viewCount = 0,
     this.favoriteCount = 0,
     this.contactCount = 0,
+    this.distanceKm,
   });
 
   factory Property.fromJson(Map<String, dynamic> json) => _$PropertyFromJson(json);
@@ -162,6 +166,14 @@ class Property {
     return description.length > 100 
       ? '${description.substring(0, 100)}...' 
       : description;
+  }
+
+  /// Distance formatée (ex: "950 m", "2.0 km") quand disponible.
+  String? get formattedDistance {
+    final d = distanceKm;
+    if (d == null) return null;
+    if (d < 1) return '${(d * 1000).round()} m';
+    return '${d.toStringAsFixed(1)} km';
   }
 }
 
@@ -549,6 +561,11 @@ class PropertySearchParams {
   final String? sortOrder;
   @JsonKey(name: 'agent_id')
   final String? agentId;
+  // Recherche par rayon géographique.
+  final double? lat;
+  final double? lng;
+  @JsonKey(name: 'radius_km')
+  final double? radiusKm;
   final int page;
   final int limit;
 
@@ -573,9 +590,15 @@ class PropertySearchParams {
     this.sortBy,
     this.sortOrder,
     this.agentId,
+    this.lat,
+    this.lng,
+    this.radiusKm,
     this.page = 1,
     this.limit = 20,
   });
+
+  /// Vrai si les trois paramètres géo sont fournis (sinon l'API renvoie 400).
+  bool get hasGeoSearch => lat != null && lng != null && radiusKm != null;
 
   factory PropertySearchParams.fromJson(Map<String, dynamic> json) => _$PropertySearchParamsFromJson(json);
   Map<String, dynamic> toJson() => _$PropertySearchParamsToJson(this);
@@ -601,6 +624,9 @@ class PropertySearchParams {
     String? sortBy,
     String? sortOrder,
     String? agentId,
+    double? lat,
+    double? lng,
+    double? radiusKm,
     int? page,
     int? limit,
   }) {
@@ -625,8 +651,39 @@ class PropertySearchParams {
       sortBy: sortBy ?? this.sortBy,
       sortOrder: sortOrder ?? this.sortOrder,
       agentId: agentId ?? this.agentId,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      radiusKm: radiusKm ?? this.radiusKm,
       page: page ?? this.page,
       limit: limit ?? this.limit,
+    );
+  }
+
+  /// Retourne une copie sans les paramètres géo (recherche "normale").
+  PropertySearchParams withoutGeo() {
+    return PropertySearchParams(
+      query: query,
+      type: type,
+      propertyTypes: propertyTypes,
+      status: status,
+      transaction: transaction,
+      minPrice: minPrice,
+      maxPrice: maxPrice,
+      minArea: minArea,
+      maxArea: maxArea,
+      minBedrooms: minBedrooms,
+      maxBedrooms: maxBedrooms,
+      minBathrooms: minBathrooms,
+      maxBathrooms: maxBathrooms,
+      city: city,
+      neighborhood: neighborhood,
+      features: features,
+      isPromoted: isPromoted,
+      sortBy: sortBy,
+      sortOrder: sortOrder,
+      agentId: agentId,
+      page: 1,
+      limit: limit,
     );
   }
 
@@ -643,6 +700,9 @@ class PropertySearchParams {
         other.minBedrooms == minBedrooms &&
         other.isPromoted == isPromoted &&
         other.agentId == agentId &&
+        other.lat == lat &&
+        other.lng == lng &&
+        other.radiusKm == radiusKm &&
         other.page == page &&
         other.limit == limit;
   }
@@ -651,7 +711,7 @@ class PropertySearchParams {
   int get hashCode => Object.hash(
         query, type, transaction, city,
         minPrice, maxPrice, minBedrooms, isPromoted,
-        agentId, page, limit,
+        agentId, lat, lng, radiusKm, page, limit,
       );
 }
 
@@ -679,6 +739,60 @@ class ApiResponse<T> {
       data: json['data'] != null ? fromJsonT(json['data']) : null,
       errors: json['errors']?.cast<String>(),
       pagination: json['pagination'] != null ? PaginationInfo.fromJson(json['pagination']) : null,
+    );
+  }
+}
+
+// === MÉTA PAGINATION (bloc renvoyé par l'API SWA) ===
+/// Lit le bloc de pagination renvoyé par l'API SWA
+/// (`total`, `total_pages`, `has_more`, `page`, `limit`) qu'il soit à plat dans
+/// la réponse ou imbriqué sous une clé `pagination`. Les champs manquants sont
+/// recalculés afin de rester robuste face aux variantes du backend.
+class PageMeta {
+  final int page;
+  final int limit;
+  final int total;
+  final int totalPages;
+  final bool hasMore;
+
+  const PageMeta({
+    required this.page,
+    required this.limit,
+    required this.total,
+    required this.totalPages,
+    required this.hasMore,
+  });
+
+  factory PageMeta.fromResponse(
+    Map<String, dynamic> response, {
+    required int fallbackPage,
+    required int fallbackLimit,
+    required int itemCount,
+  }) {
+    // Le bloc peut être imbriqué sous "pagination" ou à plat dans la réponse.
+    final nested = response['pagination'];
+    final Map<String, dynamic> src =
+        nested is Map<String, dynamic> ? nested : response;
+
+    int? asInt(dynamic v) =>
+        v is num ? v.toInt() : (v is String ? int.tryParse(v) : null);
+
+    final page = asInt(src['page']) ?? fallbackPage;
+    final limit = asInt(src['limit']) ?? fallbackLimit;
+    final total = asInt(src['total']) ?? itemCount;
+    final totalPages = asInt(src['total_pages']) ??
+        asInt(src['totalPages']) ??
+        (limit > 0 ? ((total + limit - 1) ~/ limit) : 1);
+
+    final dynamic rawHasMore = src['has_more'] ?? src['hasMore'] ?? src['hasNext'];
+    final hasMore = rawHasMore is bool ? rawHasMore : page < totalPages;
+
+    return PageMeta(
+      page: page,
+      limit: limit,
+      total: total,
+      totalPages: totalPages,
+      hasMore: hasMore,
     );
   }
 }
