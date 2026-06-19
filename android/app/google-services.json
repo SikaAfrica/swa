@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "781841592156",
+    "project_id": "sika-5a426",
+    "storage_bucket": "sika-5a426.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:781841592156:android:dc7b140624ab53df629b99",
+        "android_client_info": {
+          "package_name": "com.sika.moto"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBm1ihMSaZ1evXy4UVww3TwKFIXMSECt_U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:781841592156:android:4a8543d5e02bec31629b99",
+        "android_client_info": {
+          "package_name": "com.sika.swa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBm1ihMSaZ1evXy4UVww3TwKFIXMSECt_U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
