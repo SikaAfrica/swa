@@ -635,6 +635,12 @@ class _ItemDetailSheetState extends ConsumerState<_ItemDetailSheet> {
           'brand_type': 'market',
           'brand_id': widget.item.itemId,
           'brand_space': 'swa',
+          'product_id': widget.item.itemId,
+          'product_type': 'market_item',
+          'product_title': widget.item.title,
+          if (widget.item.images.isNotEmpty) 'product_image': widget.item.images.first,
+          'product_price': widget.item.price,
+          'product_currency': widget.item.currency,
         },
       );
 

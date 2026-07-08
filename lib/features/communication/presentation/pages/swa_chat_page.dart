@@ -94,23 +94,18 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       if (!success) {
         _logger.w('Messages non chargés, envoi de l\'image quand même');
       }
+      // Envoyer l'image propriété automatiquement (pour conversations property)
       final propertyImage = widget.conversation.propertyImage;
       if (propertyImage != null && propertyImage.isNotEmpty && !_hasItemImageMessage(propertyImage)) {
         _sendPropertyImage();
       }
-      final marketImage = widget.conversation.marketItemImage;
-      if (marketImage != null && marketImage.isNotEmpty && !_hasItemImageMessage(marketImage)) {
-        _sendMarketItemImage();
-      }
+      // Note: pour les conversations market, le backend envoie déjà un message produit
+      // automatiquement lors de la création de la conversation
     }).catchError((_) {
       _logger.w('Erreur chargement messages, tentative envoi image quand même');
       final propertyImage = widget.conversation.propertyImage;
       if (propertyImage != null && propertyImage.isNotEmpty) {
         _sendPropertyImage();
-      }
-      final marketImage = widget.conversation.marketItemImage;
-      if (marketImage != null && marketImage.isNotEmpty) {
-        _sendMarketItemImage();
       }
     });
     _connectWebSocket();
@@ -670,7 +665,6 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     required String mediaUrl,
     String? content,
   }) async {
-    setState(() => _isSending = true);
 
     final optimisticId = 'tmp_${DateTime.now().millisecondsSinceEpoch}';
     final dio = ref.read(dioProvider);
@@ -729,8 +723,6 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isSending = false);
     }
   }
 

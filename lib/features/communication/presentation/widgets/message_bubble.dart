@@ -147,6 +147,7 @@ class MessageBubble extends StatelessWidget {
         );
 
       case 'image':
+      case 'product':
         return _buildImageContent(context);
       
       case 'video':
