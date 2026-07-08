@@ -1,9 +1,19 @@
 // Page d'ajout/modification de propriété SWA
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
 import '../../../core/services/swa_api_service.dart';
+import '../../../core/services/auth_token_coordinator.dart';
+import '../../../core/config/swa_environment.dart';
+import '../../../core/providers/auth_provider.dart';
+import '../../../core/providers/swa_providers.dart';
 import '../../../core/providers/idjowle_djassi_providers.dart';
 
 class AddPropertyPage extends ConsumerStatefulWidget {
@@ -19,7 +29,9 @@ class AddPropertyPage extends ConsumerStatefulWidget {
 }
 
 class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
-  final SwaApiService _apiService = SwaApiService();
+  static const String _lastTemplateKey = 'swa_last_property_template';
+
+  final SwaApiService _apiService = SwaApiService()..initialize();
   final _formKey = GlobalKey<FormState>();
   
   // Contrôleurs de formulaire
@@ -42,12 +54,20 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
   bool _isLoading = false;
   bool _isEditMode = false;
 
+  // Images
+  final ImagePicker _imagePicker = ImagePicker();
+  List<XFile> _selectedImages = [];
+  List<Uint8List> _selectedImageBytes = [];
+
   @override
   void initState() {
     super.initState();
+    _apiService.initialize();
     _isEditMode = widget.propertyId != null;
     if (_isEditMode) {
       _loadProperty();
+    } else {
+      _loadLastTemplate();
     }
   }
 
@@ -108,12 +128,152 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
     });
   }
 
+  Future<void> _loadLastTemplate() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonString = prefs.getString(_lastTemplateKey);
+      if (jsonString == null || jsonString.isEmpty) return;
+
+      final data = json.decode(jsonString) as Map<String, dynamic>;
+      _titleController.text = (data['title'] ?? '').toString();
+      _descriptionController.text = (data['description'] ?? '').toString();
+      _priceController.text = (data['price'] ?? '').toString();
+      _areaController.text = (data['area'] ?? '').toString();
+      _bedroomsController.text = (data['bedrooms'] ?? '').toString();
+      _bathroomsController.text = (data['bathrooms'] ?? '').toString();
+      _addressController.text = (data['address'] ?? '').toString();
+      _cityController.text = (data['city'] ?? '').toString();
+      _neighborhoodController.text = (data['zone'] ?? '').toString();
+
+      setState(() {
+        _currency = (data['currency'] ?? 'FCFA').toString();
+        _isPromoted = data['isPromoted'] == true;
+        _selectedType = PropertyType.values.firstWhere(
+          (e) => e.name == data['type'],
+          orElse: () => PropertyType.apartment,
+        );
+        _selectedStatus = PropertyStatus.values.firstWhere(
+          (e) => e.name == data['status'],
+          orElse: () => PropertyStatus.forSale,
+        );
+        _selectedTransaction = PropertyTransaction.values.firstWhere(
+          (e) => e.name == data['transaction'],
+          orElse: () => PropertyTransaction.sale,
+        );
+      });
+    } catch (e) {
+      print('[Property] Erreur chargement dernier template: $e');
+    }
+  }
+
+  Future<void> _saveLastTemplate(Property property) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = {
+        'title': property.title,
+        'description': property.description,
+        'price': property.price,
+        'currency': property.currency,
+        'area': property.area,
+        'bedrooms': property.bedrooms,
+        'bathrooms': property.bathrooms,
+        'address': property.location.address,
+        'city': property.location.city,
+        'zone': property.location.zone,
+        'type': property.type.name,
+        'status': property.status.name,
+        'transaction': property.transaction.name,
+        'isPromoted': property.isPromoted,
+      };
+      await prefs.setString(_lastTemplateKey, json.encode(data));
+    } catch (e) {
+      print('[Property] Erreur sauvegarde dernier template: $e');
+    }
+  }
+
+  Future<void> _pickImages() async {
+    try {
+      final List<XFile> images = await _imagePicker.pickMultiImage();
+      if (images.isNotEmpty) {
+        final List<Uint8List> bytesList = [];
+        for (final image in images) {
+          final bytes = await image.readAsBytes();
+          bytesList.add(bytes);
+        }
+        setState(() {
+          _selectedImages.addAll(images);
+          _selectedImageBytes.addAll(bytesList);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur lors de la sélection: $e'), backgroundColor: SwaTheme.error),
+        );
+      }
+    }
+  }
+
+  MediaType _mimeFromFilename(String filename) {
+    final ext = filename.split('.').last.toLowerCase();
+    const map = {
+      'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+      'png': 'image/png', 'webp': 'image/webp',
+      'gif': 'image/gif', 'bmp': 'image/bmp',
+    };
+    final mime = map[ext] ?? 'image/jpeg';
+    final parts = mime.split('/');
+    return MediaType(parts[0], parts[1]);
+  }
+
+  Future<String?> _uploadSingleImage(Uint8List bytes, String filename) async {
+    final token = await AuthTokenCoordinator.ensureFreshAccessToken();
+    final uri = Uri.parse('${SwaAppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '')}/swa/upload');
+    final request = http.MultipartRequest('POST', uri);
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.files.add(http.MultipartFile.fromBytes(
+      'file', bytes,
+      filename: filename,
+      contentType: _mimeFromFilename(filename),
+    ));
+    print('[Property] Upload → $uri file=$filename');
+    final streamed = await request.send();
+    final body = await streamed.stream.bytesToString();
+    print('[Property] Upload status=${streamed.statusCode} body=$body');
+    if (streamed.statusCode == 200) {
+      final data = json.decode(body) as Map<String, dynamic>;
+      return data['media_url'] as String?;
+    }
+    throw Exception('Upload échoué (${streamed.statusCode}): $body');
+  }
+
+  void _removeImage(int index) {
+    setState(() {
+      _selectedImages.removeAt(index);
+      _selectedImageBytes.removeAt(index);
+    });
+  }
+
   Future<void> _saveProperty() async {
     if (!_formKey.currentState!.validate()) return;
     
     setState(() => _isLoading = true);
     
     try {
+      // S'assurer que le service API a un token frais
+      final token = await AuthTokenCoordinator.ensureFreshAccessToken();
+      _apiService.initialize(authToken: token);
+
+      // 1. Upload des images
+      final List<String> imageUrls = [];
+      for (int i = 0; i < _selectedImages.length; i++) {
+        final url = await _uploadSingleImage(_selectedImageBytes[i], _selectedImages[i].name);
+        if (url != null) imageUrls.add(url);
+      }
+      print('[Property] Images uploadées: $imageUrls');
+
       final property = Property(
         id: widget.propertyId ?? '',
         title: _titleController.text.trim(),
@@ -134,7 +294,7 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
               ? null
               : _neighborhoodController.text.trim(),
         ),
-        images: [], // TODO: Implémenter l'upload d'images
+        images: imageUrls,
         videos: const [],
         features: [], // TODO: Implémenter la sélection de caractéristiques
         isAvailable: true,
@@ -152,14 +312,20 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
       if (_isEditMode) {
         response = await _apiService.updateProperty(widget.propertyId!, property);
       } else {
+        final agentId = ref.read(authStateProvider).user?.id ?? '';
         response = await _apiService.createProperty(
           property,
+          agentId: agentId,
           idjowleSync: idjowleSync,
           djassiSync: djassiSync,
         );
       }
 
       if (response.success) {
+        if (!_isEditMode) {
+          await _saveLastTemplate(property);
+        }
+        ref.invalidate(swaPropertiesProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -197,27 +363,11 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
         title: Text(_isEditMode ? 'Modifier la propriété' : 'Ajouter une propriété'),
         backgroundColor: SwaTheme.surface,
         elevation: 0,
-        actions: [
-          if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            TextButton(
-              onPressed: _saveProperty,
-              child: const Text('Enregistrer'),
-            ),
-        ],
       ),
       body: _isLoading && !_isEditMode
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: SwaTheme.paddingMedium,
+              padding: const EdgeInsets.all(12),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -229,33 +379,22 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
                     const SizedBox(height: 24),
                     _buildLocationSection(),
                     const SizedBox(height: 24),
+                    _buildImageSection(),
+                    const SizedBox(height: 24),
                     _buildSettingsSection(),
-                    const SizedBox(height: 100), // Espace pour le bouton flottant
+                    const SizedBox(height: 24),
+                    _buildSubmitButton(),
+                    const SizedBox(height: 32),
                   ],
                 ),
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isLoading ? null : _saveProperty,
-        icon: _isLoading 
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
-            : Icon(_isEditMode ? Icons.save : Icons.add),
-        label: Text(_isEditMode ? 'Enregistrer' : 'Créer'),
-        backgroundColor: SwaTheme.primary,
-      ),
     );
   }
 
   Widget _buildBasicInfoSection() {
     return Container(
-      padding: SwaTheme.paddingMedium,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SwaTheme.surface,
         borderRadius: SwaTheme.borderRadius,
@@ -334,7 +473,7 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
 
   Widget _buildPropertyDetailsSection() {
     return Container(
-      padding: SwaTheme.paddingMedium,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SwaTheme.surface,
         borderRadius: SwaTheme.borderRadius,
@@ -518,7 +657,7 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
 
   Widget _buildLocationSection() {
     return Container(
-      padding: SwaTheme.paddingMedium,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SwaTheme.surface,
         borderRadius: SwaTheme.borderRadius,
@@ -595,7 +734,7 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
 
   Widget _buildSettingsSection() {
     return Container(
-      padding: SwaTheme.paddingMedium,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SwaTheme.surface,
         borderRadius: SwaTheme.borderRadius,
@@ -626,6 +765,99 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
             activeColor: SwaTheme.primary,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildImageSection() {
+    return Column(
+      children: [
+        GestureDetector(
+          onTap: _pickImages,
+          child: Center(
+            child: Icon(
+              Icons.add_a_photo,
+              size: 48,
+              color: SwaTheme.primary,
+            ),
+          ),
+        ),
+        if (_selectedImages.isNotEmpty)
+          SizedBox(
+            height: 80,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _selectedImages.length,
+              itemBuilder: (context, index) {
+                return Stack(
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(
+                          _selectedImageBytes[index],
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              color: SwaTheme.surfaceVariant,
+                              child: Icon(Icons.broken_image, color: SwaTheme.textSecondary),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 12,
+                      child: GestureDetector(
+                        onTap: () => _removeImage(index),
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.6),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.close, color: Colors.white, size: 16),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: _isLoading ? null : _saveProperty,
+        icon: _isLoading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : Icon(_isEditMode ? Icons.save : Icons.add_home_work),
+        label: Text(_isEditMode ? 'Enregistrer' : 'Ajouter le bien'),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: SwaTheme.primary,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
       ),
     );
   }

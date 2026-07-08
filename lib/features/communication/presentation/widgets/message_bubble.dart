@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/theme/swa_theme.dart';
+import '../../../../core/config/swa_environment.dart';
 import '../../data/models/swa_conversation_model.dart';
 import 'audio_player_widget.dart';
 
@@ -9,11 +13,13 @@ import 'audio_player_widget.dart';
 class MessageBubble extends StatelessWidget {
   final SwaMessage message;
   final bool isFromMe;
+  final SwaConversation? conversation;
 
   const MessageBubble({
     super.key,
     required this.message,
     required this.isFromMe,
+    this.conversation,
   });
 
   /// Parser la durée depuis un format "mm:ss"
@@ -97,7 +103,7 @@ class MessageBubble extends StatelessWidget {
                     ),
                   
                   // Contenu du message
-                  _buildMessageContent(),
+                  _buildMessageContent(context),
                   
                   // Heure du message
                   Padding(
@@ -129,7 +135,7 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildMessageContent() {
+  Widget _buildMessageContent(BuildContext context) {
     switch (message.messageType) {
       case 'text':
         return Text(
@@ -139,59 +145,9 @@ class MessageBubble extends StatelessWidget {
             fontSize: 14,
           ),
         );
-      
+
       case 'image':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '📷 Image',
-              style: TextStyle(
-                color: isFromMe ? Colors.white : SwaTheme.textColor,
-                fontSize: 12,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-            if (message.content.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  message.content,
-                  style: TextStyle(
-                    color: isFromMe ? Colors.white : SwaTheme.textColor,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            if (message.hasMedia)
-              Container(
-                margin: const EdgeInsets.only(top: 8),
-                height: 150,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: Colors.grey.withOpacity(0.2),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: CachedNetworkImage(
-                    imageUrl: message.mediaUrl!,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      color: Colors.grey.withOpacity(0.3),
-                      child: const Center(
-                        child: CircularProgressIndicator(),
-                      ),
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      color: Colors.grey.withOpacity(0.3),
-                      child: const Icon(Icons.broken_image),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
+        return _buildImageContent(context);
       
       case 'video':
         return Column(
@@ -296,27 +252,151 @@ class MessageBubble extends StatelessWidget {
     }
   }
 
+  bool get _isPropertyImage {
+    final conv = conversation;
+    if (conv == null || conv.propertyImage == null || conv.propertyImage!.isEmpty) return false;
+    if (message.mediaUrl == null || message.mediaUrl!.isEmpty) return false;
+    return message.mediaUrl == conv.propertyImage || message.mediaUrl!.endsWith(conv.propertyImage!);
+  }
+
+  bool get _isMarketItemImage {
+    final conv = conversation;
+    if (conv == null || conv.marketItemImage == null || conv.marketItemImage!.isEmpty) return false;
+    if (message.mediaUrl == null || message.mediaUrl!.isEmpty) return false;
+    return message.mediaUrl == conv.marketItemImage || message.mediaUrl!.endsWith(conv.marketItemImage!);
+  }
+
+  Widget _buildImageContent(BuildContext context) {
+    final isItemImage = _isPropertyImage || _isMarketItemImage;
+    final title = _isPropertyImage
+        ? conversation?.propertyTitle ?? 'Propriété'
+        : _isMarketItemImage
+            ? conversation?.marketItemTitle ?? 'Article'
+            : null;
+    final price = _isPropertyImage
+        ? conversation?.propertyPrice
+        : _isMarketItemImage
+            ? conversation?.marketItemPrice
+            : null;
+    final fallbackIcon = _isMarketItemImage
+        ? Icons.storefront_outlined
+        : _isPropertyImage
+            ? Icons.home_outlined
+            : Icons.broken_image;
+    final VoidCallback? onTap = _isPropertyImage && conversation?.propertyId != null
+        ? () => context.push('/property/${conversation!.propertyId}')
+        : _isMarketItemImage
+            ? () => context.push('/market')
+            : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isItemImage)
+          Text(
+            '📷 Image',
+            style: TextStyle(
+              color: isFromMe ? Colors.white : SwaTheme.textColor,
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        if (isItemImage && title != null)
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: isFromMe ? Colors.white : SwaTheme.textColor,
+                        fontSize: 14,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (price != null && price.isNotEmpty)
+                    Text(
+                      price,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isFromMe ? Colors.white.withOpacity(0.9) : SwaTheme.primaryColor,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (!isItemImage && message.content.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              message.content,
+              style: TextStyle(
+                color: isFromMe ? Colors.white : SwaTheme.textColor,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        if (message.hasMedia)
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              margin: isItemImage ? EdgeInsets.zero : const EdgeInsets.only(top: 8),
+              height: 150,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: Colors.grey.withOpacity(0.2),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: CachedNetworkImage(
+                  imageUrl: SwaAppConfig.mediaUrl(message.mediaUrl!),
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(
+                    color: Colors.grey.withOpacity(0.3),
+                    child: const Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    color: Colors.grey.withOpacity(0.3),
+                    child: Icon(fallbackIcon, color: SwaTheme.primaryColor),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildLocationContent() {
     // Parse les coordonnées depuis le content (format: "lat,lng|adresse" ou juste "adresse")
     final parts = message.content.split('|');
     final coords = parts.length > 1 ? parts[0].split(',') : [];
     final address = parts.isNotEmpty ? parts.last : message.content;
-    
+
     double? lat, lng;
     if (coords.length == 2) {
       lat = double.tryParse(coords[0].trim());
       lng = double.tryParse(coords[1].trim());
     }
-    
-    // Utiliser OpenStreetMap (gratuit) - carte 200x120 pour format rectangle
-    final mapUrl = (lat != null && lng != null)
-        ? 'https://staticmap.openstreetmap.de/staticmap.php?center=$lat,$lng&zoom=15&size=200x120&markers=$lat,$lng,red-pushpin'
-        : 'https://staticmap.openstreetmap.de/staticmap.php?center=5.36,-4.01&zoom=12&size=200x120';
-    
+
     // URL pour ouvrir dans l'app Maps
     final openUrl = (lat != null && lng != null)
       ? Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng')
       : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}');
+
+    final hasCoords = lat != null && lng != null;
 
     return GestureDetector(
       onTap: () async {
@@ -335,24 +415,41 @@ class MessageBubble extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Carte en fond plein écran
-            Image.network(
-              mapUrl,
-              fit: BoxFit.cover,
-              width: 200,
-              height: 120,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return Container(
-                  color: Colors.grey.withOpacity(0.3),
-                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                );
-              },
-              errorBuilder: (context, url, error) => Container(
+            if (hasCoords)
+              FlutterMap(
+                options: MapOptions(
+                  initialCenter: LatLng(lat!, lng!),
+                  initialZoom: 15,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.none,
+                  ),
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.sika.swa',
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: LatLng(lat, lng),
+                        width: 40,
+                        height: 40,
+                        child: const Icon(
+                          Icons.location_on,
+                          color: Colors.red,
+                          size: 32,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              )
+            else
+              Container(
                 color: Colors.grey.withOpacity(0.3),
                 child: const Center(child: Icon(Icons.map, size: 40)),
               ),
-            ),
             // Overlay sombre en bas
             Positioned(
               bottom: 0,
@@ -376,7 +473,7 @@ class MessageBubble extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.location_on,
                           size: 14,
                           color: Colors.white,

@@ -10,7 +10,9 @@ import '../models/swa_models.dart';
 import '../providers/swa_providers.dart';
 import '../../features/notifications/pages/notifications_page.dart';
 import '../../features/market/pages/market_page.dart';
-import '../../features/alerts/widgets/alerts_panel.dart';
+import '../../features/visits/pages/visits_page.dart';
+import '../../features/properties/pages/add_property_page.dart';
+import '../providers/swa_access_provider.dart';
 
 /// Widget de navigation scrollable pour SWA
 class SwaScrollableNavigation extends ConsumerStatefulWidget {
@@ -33,10 +35,15 @@ class SwaScrollableNavigation extends ConsumerStatefulWidget {
 
 class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigation> {
   static final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  bool _searchOpen = false;
+  bool _searchExpanded = false;
+  bool _searchContentVisible = false;
+  bool _hasText = false;
+  bool _logoutConfirm = false;
+  bool _isLoggingOut = false;
+  Timer? _debounce;
+  double _fabBottomOffset = 0.0;
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
-  Timer? _debounce;
 
   @override
   void dispose() {
@@ -46,21 +53,32 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
     super.dispose();
   }
 
-  void _toggleSearch() {
-    setState(() => _searchOpen = !_searchOpen);
-    if (!_searchOpen) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
+  void _collapseSearch() {
+    _debounce?.cancel();
+    // Effacer la recherche active
+    if (widget.currentIndex == 2) {
+      ref.read(swaMarketSearchQueryProvider.notifier).state = '';
+    } else {
+      ref.read(swaSearchParamsProvider.notifier).state = const PropertySearchParams();
+    }
+    setState(() {
+      _searchExpanded = false;
+      _searchContentVisible = false;
+      _hasText = false;
+      _searchController.clear();
+    });
+    _searchFocus.unfocus();
   }
 
   void _onSearchChanged(String value) {
+    setState(() => _hasText = value.trim().isNotEmpty);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       final q = value.trim();
-      if (widget.currentIndex == 1) {
-        ref.read(swaVisitSearchQueryProvider.notifier).state = q;
+      if (widget.currentIndex == 2) {
+        ref.read(swaMarketSearchQueryProvider.notifier).state = q;
       } else {
-        ref.read(swaSearchParamsProvider.notifier).state =
-            PropertySearchParams(query: q.isEmpty ? null : q);
+        ref.read(swaSearchParamsProvider.notifier).state = PropertySearchParams(query: q.isEmpty ? null : q);
       }
     });
   }
@@ -68,121 +86,217 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
   void _submitSearch(String value) {
     _debounce?.cancel();
     final q = value.trim();
-    setState(() => _searchOpen = false);
-    _searchController.clear();
-    if (widget.currentIndex == 1) {
-      context.go('/visits?q=${Uri.encodeComponent(q)}');
+    if (q.isEmpty) return;
+    if (widget.currentIndex == 2) {
+      ref.read(swaMarketSearchQueryProvider.notifier).state = q;
     } else {
-      context.go('/?q=${Uri.encodeComponent(q)}');
+      ref.read(swaSearchParamsProvider.notifier).state = PropertySearchParams(query: q);
     }
+    setState(() {
+      _searchExpanded = false;
+      _searchContentVisible = false;
+    });
+    _searchFocus.unfocus();
+  }
+
+  void _handlePublish() {
+    final isAuth = ref.read(authStateProvider).isAuthenticated;
+    if (!isAuth) {
+      context.push('/login');
+      return;
+    }
+    final accessAsync = ref.read(swaAccessProvider);
+    accessAsync.when(
+      data: (access) {
+        if (!access.canPublish) {
+          _showAccessDenied();
+          return;
+        }
+        if (widget.currentIndex == 2) {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (_) => const MarketAddItemSheet(),
+          );
+        } else {
+          context.push('/add-property');
+        }
+      },
+      loading: () {
+        ref.read(swaAccessProvider.future).then((access) {
+          if (!mounted) return;
+          if (!access.canPublish) {
+            _showAccessDenied();
+          } else if (widget.currentIndex == 2) {
+            showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => const MarketAddItemSheet(),
+            );
+          } else {
+            context.push('/add-property');
+          }
+        });
+      },
+      error: (_, __) => _showAccessDenied(),
+    );
+  }
+
+  void _showAccessDenied() {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(Icons.lock_outline, color: Colors.red[400]),
+            const SizedBox(width: 10),
+            const Text('Accès restreint'),
+          ],
+        ),
+        content: const Text(
+          "Pour publier dans SWA, vous devez être owner d'un espace SWA, "
+          "membre d'une équipe SWA, ou membre de l'équipe Sîka.\n\n"
+          "Contactez un administrateur pour obtenir l'accès.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Compris'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSearchSheet() {
+    final isMarket = widget.currentIndex == 2;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _SwaSearchSheet(isMarket: isMarket),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final unread = ref.watch(swaNotificationsProvider).whenOrNull(
-          data: (list) => list.where((n) => !n.isRead).length,
-        ) ?? 0;
-    final keyboardInset = MediaQuery.of(context).viewInsets.bottom;
-    final isVisits = widget.currentIndex == 1;
+    final unread = ref.watch(swaUnreadCountProvider).whenOrNull(data: (v) => v) ?? 0;
     final isMarket = widget.currentIndex == 2;
+    final hint = isMarket ? 'Rechercher un article...' : 'Rechercher une propriété...';
+
+    final screenHeight = MediaQuery.of(context).size.height;
+    final maxFabOffset = screenHeight - 180;
+
     return Scaffold(
       key: _scaffoldKey,
-      body: Stack(
-        children: [
-          widget.child,
-          Positioned(
-            left: 16, right: 16,
-            bottom: keyboardInset + 80,
-            child: IgnorePointer(
-              ignoring: !_searchOpen,
-              child: AnimatedOpacity(
-                opacity: _searchOpen ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOutCubic,
-                child: AnimatedSlide(
-                  offset: _searchOpen ? Offset.zero : const Offset(0, 1.5),
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeInOutCubic,
-                  child: GestureDetector(
-                    onVerticalDragUpdate: (details) {
-                      if (details.delta.dy > 1) {
-                        _searchFocus.unfocus();
-                        setState(() {
-                          _searchOpen = false;
-                          _searchController.clear();
-                        });
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 20, offset: const Offset(0, 4))],
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              focusNode: _searchFocus,
-                              textInputAction: TextInputAction.search,
-                              onChanged: _onSearchChanged,
-                              onSubmitted: _submitSearch,
-                              decoration: InputDecoration(
-                                hintText: isVisits ? 'Rechercher une visite...' : isMarket ? 'Rechercher un article, matériau...' : 'Rechercher une propriété...',
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: true,
-                                fillColor: Colors.transparent,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 0),
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => _submitSearch(_searchController.text),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                              child: const Text('Go', style: TextStyle(color: Color(0xFF1A73E8), fontWeight: FontWeight.w700, fontSize: 14)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+      body: widget.child,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: GestureDetector(
+        onHorizontalDragEnd: (_) => _collapseSearch(),
+        onVerticalDragUpdate: !_searchExpanded
+            ? (details) {
+                setState(() {
+                  _fabBottomOffset = (_fabBottomOffset - details.delta.dy).clamp(0.0, maxFabOffset);
+                });
+              }
+            : null,
+        onVerticalDragEnd: _searchExpanded ? (_) => _collapseSearch() : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+          margin: EdgeInsets.only(bottom: _fabBottomOffset),
+          height: 40,
+          width: _searchExpanded ? MediaQuery.of(context).size.width - 32 : 40,
+          onEnd: () {
+            if (_searchExpanded && !_searchContentVisible) {
+              setState(() => _searchContentVisible = true);
+              WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
+            }
+          },
+          decoration: BoxDecoration(
+            color: _searchExpanded ? Colors.white.withOpacity(0.92) : SwaTheme.primary,
+            borderRadius: BorderRadius.circular(_searchExpanded ? 24 : 28),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(_searchExpanded ? 0.15 : 0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 24, right: 0),
-        child: FloatingActionButton(
-          heroTag: 'search_fab',
-          onPressed: _toggleSearch,
-          backgroundColor: Colors.transparent,
-          foregroundColor: SwaTheme.primary,
-          elevation: 0,
-          highlightElevation: 0,
-          shape: const CircleBorder(),
-          child: Icon(Icons.search, color: SwaTheme.primary, size: 28),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_searchExpanded ? 24 : 28),
+            child: _searchContentVisible
+                ? Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Icon(Icons.search, color: SwaTheme.primary, size: 18),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          focusNode: _searchFocus,
+                          textInputAction: TextInputAction.search,
+                          onChanged: _onSearchChanged,
+                          onSubmitted: _submitSearch,
+                          style: const TextStyle(color: Colors.black87, fontSize: 14),
+                          cursorColor: Colors.black54,
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            hintStyle: const TextStyle(color: Colors.black38, fontSize: 14),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: _hasText
+                            ? () => _submitSearch(_searchController.text)
+                            : _collapseSearch,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            child: _hasText
+                                ? Icon(Icons.check_circle, color: SwaTheme.primary, size: 20, key: const ValueKey('check'))
+                                : Icon(Icons.close, color: SwaTheme.primary, size: 18, key: const ValueKey('close')),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : InkWell(
+                    borderRadius: BorderRadius.circular(28),
+                    onTap: () {
+                      setState(() {
+                        _searchExpanded = true;
+                        _fabBottomOffset = 0.0;
+                      });
+                    },
+                    child: const Center(child: Icon(Icons.search, color: Colors.white, size: 22)),
+                  ),
+          ),
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: SwaBottomNavigation(
         currentIndex: widget.currentIndex,
         onTap: widget.onIndexChanged,
         onPlusPress: () => _scaffoldKey.currentState?.openEndDrawer(),
-        onNotificationPress: () => _scaffoldKey.currentState?.openDrawer(),
-        onPublishPress: () => showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => const MarketAddItemSheet(),
-        ),
+        onNotificationPress: () {
+          ref.invalidate(swaNotificationsProvider);
+          ref.invalidate(swaAlertsProvider);
+          ref.invalidate(swaUnreadCountProvider);
+          _scaffoldKey.currentState?.openDrawer();
+        },
+        onPublishPress: () => _handlePublish(),
         unreadCount: unread,
       ),
       drawer: Drawer(
@@ -208,7 +322,10 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
                               ) ?? false;
                           if (!hasUnread) return const SizedBox.shrink();
                           return TextButton(
-                            onPressed: () => ref.read(swaNotificationsProvider.notifier).markAllAsRead(),
+                            onPressed: () {
+                              ref.read(swaNotificationsProvider.notifier).markAllAsRead();
+                              ref.invalidate(swaUnreadCountProvider);
+                            },
                             child: Text('Tout lire', style: TextStyle(color: SwaTheme.primary, fontSize: 12)),
                           );
                         },
@@ -259,8 +376,35 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
                                   final n = notifications[index];
                                   return NotificationCard(
                                     notification: n,
-                                    onTap: () => ref.read(swaNotificationsProvider.notifier).markAsRead(n.id),
-                                    onDelete: () => ref.read(swaNotificationsProvider.notifier).delete(n.id),
+                                    onTap: () {
+                                      ref.read(swaNotificationsProvider.notifier).markAsRead(n.id);
+                                      ref.invalidate(swaUnreadCountProvider);
+                                      Navigator.of(context).maybePop();
+                                      final conversationId = n.data?['conversation_id']?.toString();
+                                      if (conversationId != null && conversationId.isNotEmpty) {
+                                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                                          context.push('/chat?id=$conversationId');
+                                        });
+                                        return;
+                                      }
+                                      final propertyId = n.data?['property_id']?.toString();
+                                      if (propertyId != null && propertyId.isNotEmpty) {
+                                        final visitId = n.data?['visit_id']?.toString();
+                                        if (visitId != null && visitId.isNotEmpty) {
+                                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                                            context.push('/visits');
+                                          });
+                                        } else {
+                                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                                            context.push('/property/$propertyId');
+                                          });
+                                        }
+                                      }
+                                    },
+                                    onDelete: () {
+                                      ref.read(swaNotificationsProvider.notifier).delete(n.id);
+                                      ref.invalidate(swaUnreadCountProvider);
+                                    },
                                   );
                                 },
                               );
@@ -268,8 +412,43 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
                           );
                         },
                       ),
-                      // ─── Onglet Alertes ────────────────────────────────────
-                      const AlertsPanel(),
+                      // ─── Onglet Alertes SIKA ────────────────────────────────────
+                      Consumer(
+                        builder: (ctx, ref, _) {
+                          final alertsAsync = ref.watch(swaAlertsProvider);
+                          return alertsAsync.when(
+                            loading: () => const Center(child: CircularProgressIndicator()),
+                            error: (_, __) => const Center(child: Text('Erreur de chargement')),
+                            data: (alerts) {
+                              if (alerts.isEmpty) {
+                                return Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.notifications_active_outlined, size: 48, color: SwaTheme.textTertiary),
+                                      const SizedBox(height: 12),
+                                      Text('Aucune alerte',
+                                          style: TextStyle(color: SwaTheme.textSecondary, fontSize: 14)),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                itemCount: alerts.length,
+                                itemBuilder: (context, index) {
+                                  final n = alerts[index];
+                                  return NotificationCard(
+                                    notification: n,
+                                    onTap: () => ref.read(swaAlertsProvider.notifier).markAsRead(n.id),
+                                    onDelete: () => ref.read(swaAlertsProvider.notifier).delete(n.id),
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -284,106 +463,163 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // En-tête fixe
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                child: Text(
-                  'Mon espace',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Mon espace', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.search, size: 20),
+                      tooltip: 'Rechercher',
+                      onPressed: () {
+                        Navigator.of(context).maybePop();
+                        WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchSheet());
+                      },
+                    ),
+                  ],
                 ),
               ),
               const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.favorite_outline),
-                title: const Text('Mes favoris'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/favorites');
-                },
+              // Liste scrollable
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.calendar_today_outlined, color: Colors.blue, size: 20),
+                      title: const Text('Mes visites', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.blue, fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/visits'); },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.favorite, color: SwaTheme.primary, size: 20),
+                      title: Text('Mes favoris', style: TextStyle(fontWeight: FontWeight.w600, color: SwaTheme.primary, fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/favorites'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.analytics, color: SwaTheme.primary, size: 20),
+                      title: Text('Statistiques', style: TextStyle(fontWeight: FontWeight.w600, color: SwaTheme.primary, fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/analytics'); },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.person_outline, size: 20),
+                      title: const Text('Mon profil', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/profile'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.workspace_premium_outlined, size: 20),
+                      title: const Text('Abonnement', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/subscription'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.notifications_active_outlined, size: 20),
+                      title: const Text('Mes alertes', style: TextStyle(fontSize: 13)),
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        WidgetsBinding.instance.addPostFrameCallback((_) => _scaffoldKey.currentState?.openDrawer());
+                      },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.bar_chart_outlined, size: 20),
+                      title: const Text('Rapports de marché', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/reports'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.support_agent_outlined, size: 20),
+                      title: const Text('Support', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/support'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.description_outlined, size: 20),
+                      title: const Text('Contrats', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/contracts'); },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.workspace_premium_outlined, size: 20),
+                      title: const Text('Devenir Agent', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/agent-onboarding'); },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.settings_outlined, size: 20),
+                      title: const Text('Paramètres', style: TextStyle(fontSize: 13)),
+                      onTap: () { Navigator.of(context).maybePop(); context.push('/settings'); },
+                    ),
+                  ],
+                ),
               ),
-              ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: const Text('Mon profil'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/profile');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('Abonnement'),
-                subtitle: const Text('Gérer mon abonnement SWA'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/subscription');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text('Mes alertes'),
-                subtitle: const Text('Alertes nouvelles propriétés'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    _scaffoldKey.currentState?.openDrawer();
-                  });
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.bar_chart_outlined),
-                title: const Text('Rapports de marché'),
-                subtitle: const Text('Statistiques et tendances — Pro'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/reports');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.support_agent_outlined),
-                title: const Text('Support'),
-                subtitle: const Text('Messagerie & tickets'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/support');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: const Text('Contrats'),
-                subtitle: const Text('Gestion des contrats immobiliers'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/contracts');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.analytics_outlined),
-                title: const Text('Statistiques'),
-                subtitle: const Text('Analytics de vos performances'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/analytics');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('Devenir Agent'),
-                subtitle: const Text('Inscription agent immobilier'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/agent-onboarding');
-                },
-              ),
+              // Déconnexion — épinglé en bas
               const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('Paramètres'),
-                onTap: () {
-                  Navigator.of(context).maybePop();
-                  context.push('/settings');
-                },
-              ),
+              if (!_logoutConfirm)
+                ListTile(
+                  dense: true,
+                  leading: Icon(Icons.logout, color: SwaTheme.error, size: 20),
+                  title: Text('Déconnexion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SwaTheme.error)),
+                  onTap: () => setState(() => _logoutConfirm = true),
+                )
+              else
+                Container(
+                  color: SwaTheme.error.withOpacity(0.06),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Voulez-vous vous déconnecter ?',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SwaTheme.error)),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => setState(() => _logoutConfirm = false),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: SwaTheme.textSecondary,
+                                side: BorderSide(color: SwaTheme.border),
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              child: const Text('Non', style: TextStyle(fontSize: 13)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: _isLoggingOut ? null : () async {
+                                if (_isLoggingOut) return;
+                                setState(() => _isLoggingOut = true);
+                                await ref.read(authStateProvider.notifier).logout();
+                                if (mounted) setState(() => _isLoggingOut = false);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: SwaTheme.error,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                elevation: 0,
+                              ),
+                              child: const Text('Oui, quitter', style: TextStyle(fontSize: 13)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -410,13 +646,20 @@ class SwaNavItem {
 }
 
 /// Configuration de navigation SWA
+/// Index: 0 = Maison, 1 = Publier (action), 2 = Market
 class SwaNavConfig {
   static const List<SwaNavItem> navItems = [
     SwaNavItem(
-      label: 'Visites',
-      icon: Icons.calendar_today_outlined,
-      activeIcon: Icons.calendar_today,
-      route: '/visits',
+      label: 'Maison',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      route: '/',
+    ),
+    SwaNavItem(
+      label: 'Publier',
+      icon: Icons.add_circle_outline,
+      activeIcon: Icons.add_circle,
+      route: '',
     ),
     SwaNavItem(
       label: 'Market',
@@ -425,6 +668,117 @@ class SwaNavConfig {
       route: '/market',
     ),
   ];
+}
+
+/// Delegate générique réutilisable pour SliverPersistentHeader hauteur fixe
+class SwaHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  final double height;
+
+  const SwaHeaderDelegate({required this.child, required this.height});
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return SizedBox(height: height, child: child);
+  }
+
+  @override
+  bool shouldRebuild(SwaHeaderDelegate old) => old.child != child || old.height != height;
+}
+
+/// Sheet de recherche dynamique (propriété ou article market)
+class _SwaSearchSheet extends StatefulWidget {
+  final bool isMarket;
+  const _SwaSearchSheet({required this.isMarket});
+
+  @override
+  State<_SwaSearchSheet> createState() => _SwaSearchSheetState();
+}
+
+class _SwaSearchSheetState extends State<_SwaSearchSheet> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusNode.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onSubmit(String value) {
+    if (value.trim().isEmpty) return;
+    Navigator.of(context).pop();
+    if (widget.isMarket) {
+      // Recherche dans market — passer query à MarketPage via route
+      context.push('/market?q=${Uri.encodeComponent(value.trim())}');
+    } else {
+      context.push('/search?q=${Uri.encodeComponent(value.trim())}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = widget.isMarket ? 'Rechercher un article...' : 'Rechercher une propriété...';
+    final title = widget.isMarket ? 'Rechercher dans Market' : 'Rechercher une propriété';
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 16, offset: Offset(0, -4))],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36, height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)),
+                ),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: _onSubmit,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_forward_ios, size: 18),
+                      onPressed: () => _onSubmit(_controller.text),
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey[100],
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Widget de section scrollable horizontale pour SWA

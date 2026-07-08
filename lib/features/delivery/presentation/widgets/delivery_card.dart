@@ -249,8 +249,8 @@ class DeliveryCard extends StatelessWidget {
                           icon: const Icon(Icons.gps_fixed, size: 16),
                           label: const Text('Suivre'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: SwaTheme.primaryColor,
-                            side: const BorderSide(color: SwaTheme.primaryColor),
+                            foregroundColor: SwaTheme.primary,
+                            side: BorderSide(color: SwaTheme.primary),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                           ),
                         ),
@@ -266,8 +266,8 @@ class DeliveryCard extends StatelessWidget {
                           icon: const Icon(Icons.cancel_outlined, size: 16),
                           label: const Text('Annuler'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: SwaTheme.errorColor,
-                            side: const BorderSide(color: SwaTheme.errorColor),
+                            foregroundColor: SwaTheme.error,
+                            side: BorderSide(color: SwaTheme.error),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                           ),
                         ),

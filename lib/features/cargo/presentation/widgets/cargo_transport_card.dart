@@ -362,7 +362,7 @@ class CargoTransportCard extends StatelessWidget {
                           label: const Text('Suivre'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: SwaTheme.primaryColor,
-                            side: const BorderSide(color: SwaTheme.primaryColor),
+                            side: BorderSide(color: SwaTheme.primaryColor),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                           ),
                         ),
@@ -379,7 +379,7 @@ class CargoTransportCard extends StatelessWidget {
                           label: const Text('Annuler'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: SwaTheme.errorColor,
-                            side: const BorderSide(color: SwaTheme.errorColor),
+                            side: BorderSide(color: SwaTheme.errorColor),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                           ),
                         ),

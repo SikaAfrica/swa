@@ -138,13 +138,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout() async {
     try {
       await _authService.logout();
+    } catch (e) {
+      print('AuthNotifier: logout service error (ignored): $e');
+    } finally {
       state = state.copyWith(
         isAuthenticated: false,
         user: null,
         error: null,
       );
-    } catch (e) {
-      state = state.copyWith(error: e.toString());
     }
   }
 

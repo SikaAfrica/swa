@@ -17,6 +17,12 @@ class SwaConversation {
   final String? lastMessageTime;
   final String? propertyId;
   final String? propertyTitle;
+  final String? propertyPrice;
+  final String? propertyImage;
+  final String? marketItemId;
+  final String? marketItemTitle;
+  final String? marketItemPrice;
+  final String? marketItemImage;
   final String? visitId;
   final String? agentId;
   final String? agentName;
@@ -34,6 +40,12 @@ class SwaConversation {
     this.lastMessageTime,
     this.propertyId,
     this.propertyTitle,
+    this.propertyPrice,
+    this.propertyImage,
+    this.marketItemId,
+    this.marketItemTitle,
+    this.marketItemPrice,
+    this.marketItemImage,
     this.visitId,
     this.agentId,
     this.agentName,
@@ -135,6 +147,12 @@ class SwaConversation {
     String? lastMessageTime,
     String? propertyId,
     String? propertyTitle,
+    String? propertyPrice,
+    String? propertyImage,
+    String? marketItemId,
+    String? marketItemTitle,
+    String? marketItemPrice,
+    String? marketItemImage,
     String? visitId,
     String? agentId,
     String? agentName,
@@ -152,6 +170,12 @@ class SwaConversation {
       lastMessageTime: lastMessageTime ?? this.lastMessageTime,
       propertyId: propertyId ?? this.propertyId,
       propertyTitle: propertyTitle ?? this.propertyTitle,
+      propertyPrice: propertyPrice ?? this.propertyPrice,
+      propertyImage: propertyImage ?? this.propertyImage,
+      marketItemId: marketItemId ?? this.marketItemId,
+      marketItemTitle: marketItemTitle ?? this.marketItemTitle,
+      marketItemPrice: marketItemPrice ?? this.marketItemPrice,
+      marketItemImage: marketItemImage ?? this.marketItemImage,
       visitId: visitId ?? this.visitId,
       agentId: agentId ?? this.agentId,
       agentName: agentName ?? this.agentName,
@@ -205,6 +229,32 @@ class SwaMessage {
       _$SwaMessageFromJson(json);
 
   Map<String, dynamic> toJson() => _$SwaMessageToJson(this);
+
+  SwaMessage copyWith({
+    String? id,
+    String? conversationId,
+    String? senderId,
+    String? senderName,
+    String? content,
+    String? messageType,
+    String? createdAt,
+    bool? isRead,
+    String? mediaUrl,
+    Map<String, dynamic>? metadata,
+  }) {
+    return SwaMessage(
+      id: id ?? this.id,
+      conversationId: conversationId ?? this.conversationId,
+      senderId: senderId ?? this.senderId,
+      senderName: senderName ?? this.senderName,
+      content: content ?? this.content,
+      messageType: messageType ?? this.messageType,
+      createdAt: createdAt ?? this.createdAt,
+      isRead: isRead ?? this.isRead,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      metadata: metadata ?? this.metadata,
+    );
+  }
 
   /// Getters pour l'affichage
   bool get isFromMe => false; // À implémenter avec l'ID utilisateur courant

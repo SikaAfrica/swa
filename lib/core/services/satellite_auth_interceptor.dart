@@ -23,14 +23,11 @@ class SatelliteAuthInterceptor extends Interceptor {
   ) async {
     final isPublic = publicPaths.any((p) => options.path.startsWith(p));
     if (!isPublic) {
-      var token = await AuthTokenCoordinator.readAccessToken();
-      if (token != null &&
-          token.isNotEmpty &&
-          AuthTokenCoordinator.isAccessTokenExpired(token)) {
-        token = await AuthTokenCoordinator.refreshAccessToken();
-      }
+      final token = await AuthTokenCoordinator.ensureFreshAccessToken();
       if (token != null && token.isNotEmpty) {
         options.headers['Authorization'] = 'Bearer $token';
+      } else {
+        print('[SatelliteAuth] ⚠️ Aucun token disponible pour ${options.path}');
       }
     }
     handler.next(options);
@@ -42,16 +39,36 @@ class SatelliteAuthInterceptor extends Interceptor {
     final isRefreshCall = err.requestOptions.path.contains('/auth/refresh');
 
     if (is401 && !isRefreshCall) {
+      print('[SatelliteAuth] 401 sur ${err.requestOptions.path} — tentative refresh');
       final newToken = await AuthTokenCoordinator.refreshAccessToken();
       if (newToken != null && newToken.isNotEmpty) {
         try {
           final opts = err.requestOptions;
           opts.headers['Authorization'] = 'Bearer $newToken';
-          // Utiliser la baseUrl de la requête originale pour le retry
-          final retryDio = Dio(BaseOptions(baseUrl: opts.baseUrl));
-          final retry = await retryDio.fetch(opts);
+          // FormData ne peut pas être relu — reconstruire le Dio SANS intercepteur
+          // pour éviter une boucle infinie de retry sur 401.
+          final retryDio = Dio(
+            BaseOptions(
+              baseUrl: opts.baseUrl,
+              connectTimeout: opts.connectTimeout,
+              receiveTimeout: opts.receiveTimeout,
+            ),
+          );
+          final retry = await retryDio.request(
+            opts.path,
+            data: opts.data,
+            queryParameters: opts.queryParameters,
+            options: Options(
+              method: opts.method,
+              headers: opts.headers,
+              contentType: opts.contentType,
+              responseType: opts.responseType,
+            ),
+          );
           return handler.resolve(retry);
-        } catch (_) {}
+        } catch (e) {
+          print('[SatelliteAuth] Retry échoué: $e');
+        }
       }
     }
     handler.next(err);

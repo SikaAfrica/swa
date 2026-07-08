@@ -1,63 +1,119 @@
 // Service Firebase Cloud Messaging — Push Notifications SWA
-// MODE PLACEHOLDER : Compile sans Firebase (à activer quand Firebase est configuré)
-
-import 'dart:convert';
+import 'dart:io' show Platform;
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-
-// TODO: Décommenter quand Firebase est configuré
-// import 'package:firebase_messaging/firebase_messaging.dart';
-// import 'package:firebase_core/firebase_core.dart';
-// import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class SwaFCMService {
   final Dio dio;
   final Logger _logger = Logger();
   String? _fcmToken;
   bool _isInitialized = false;
-  
-  // Plugin pour notifications locales - TODO: activer avec flutter_local_notifications
-  // final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
 
   SwaFCMService({required this.dio});
 
-  /// Initialiser FCM (mode placeholder)
   Future<void> initialize() async {
-    _logger.i('[FCM] Mode placeholder - Firebase non configuré');
-    _logger.i('[FCM] Pour activer:');
-    _logger.i('  1. Ajouter firebase_core, firebase_messaging, flutter_local_notifications dans pubspec.yaml');
-    _logger.i('  2. Configurer google-services.json (Android) et GoogleService-Info.plist (iOS)');
-    _logger.i('  3. Remplacer ce fichier par la version complète');
-    
-    // Mode placeholder : rien à faire
-    _isInitialized = false;
+    try {
+      final messaging = FirebaseMessaging.instance;
+
+      // Permissions
+      final settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      _logger.i('[FCM] Permission: ${settings.authorizationStatus}');
+
+      await _initLocalNotifications();
+
+      // Token initial
+      _fcmToken = await messaging.getToken();
+      _logger.i('[FCM] Token: $_fcmToken');
+      if (_fcmToken != null) {
+        await _sendTokenToServer(_fcmToken!);
+      }
+
+      // Refresh token
+      messaging.onTokenRefresh.listen((newToken) async {
+        _logger.i('[FCM] Token refreshed: $newToken');
+        _fcmToken = newToken;
+        await _sendTokenToServer(newToken);
+      });
+
+      // Messages en foreground
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        _logger.i('[FCM] Foreground message: ${message.notification?.title}');
+        _showLocalNotification(message);
+      });
+
+      _isInitialized = true;
+    } catch (e) {
+      _logger.e('[FCM] Erreur initialisation: $e');
+      _isInitialized = false;
+    }
   }
 
-  // TODO: Décommenter quand Firebase est configuré
-  // /// Initialiser les notifications locales
-  // Future<void> _initLocalNotifications() async {
-  //   const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-  //   const iosSettings = DarwinInitializationSettings();
-  //   
-  //   const initSettings = InitializationSettings(
-  //     android: androidSettings,
-  //     iOS: iosSettings,
-  //   );
-  //   
-  //   await _localNotifications.initialize(
-  //     initSettings,
-  //     onDidReceiveNotificationResponse: (response) {
-  //       _logger.i('Notification locale tap: ${response.payload}');
-  //     },
-  //   );
-  // }
+  Future<void> _initLocalNotifications() async {
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosSettings = DarwinInitializationSettings();
+    const initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: iosSettings,
+    );
 
-  /// Envoyer le token FCM au backend (placeholder)
+    await _localNotifications.initialize(
+      initSettings,
+      onDidReceiveNotificationResponse: (response) {
+        _logger.i('Notification tap payload: ${response.payload}');
+      },
+    );
+  }
+
+  Future<void> _showLocalNotification(RemoteMessage message) async {
+    final notification = message.notification;
+    if (notification == null) return;
+
+    const androidDetails = AndroidNotificationDetails(
+      'swa_default_channel',
+      'SWA Notifications',
+      channelDescription: 'Notifications de l\'application SWA',
+      importance: Importance.high,
+      priority: Priority.high,
+    );
+    const iosDetails = DarwinNotificationDetails();
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    await _localNotifications.show(
+      message.hashCode,
+      notification.title,
+      notification.body,
+      details,
+      payload: message.data.toString(),
+    );
+  }
+
   Future<void> _sendTokenToServer(String token) async {
     try {
+      String platform;
+      if (Platform.isAndroid) {
+        platform = 'android';
+      } else if (Platform.isIOS) {
+        platform = 'ios';
+      } else {
+        platform = 'web';
+      }
+
       await dio.post('/swa/fcm/token', data: {
         'token': token,
-        'platform': 'flutter',
+        'platform': platform,
       });
       _logger.i('Token FCM envoyé au serveur');
     } catch (e) {
@@ -65,19 +121,24 @@ class SwaFCMService {
     }
   }
 
-  /// S'abonner à un topic (placeholder)
   Future<void> subscribeToTopic(String topic) async {
-    _logger.i('[FCM] subscribeToTopic: $topic (placeholder)');
-    // TODO: await FirebaseMessaging.instance.subscribeToTopic(topic);
+    try {
+      await FirebaseMessaging.instance.subscribeToTopic(topic);
+      _logger.i('[FCM] Subscribed to topic: $topic');
+    } catch (e) {
+      _logger.e('[FCM] Erreur subscribe topic: $e');
+    }
   }
 
-  /// Se désabonner d'un topic (placeholder)
   Future<void> unsubscribeFromTopic(String topic) async {
-    _logger.i('[FCM] unsubscribeFromTopic: $topic (placeholder)');
-    // TODO: await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+    try {
+      await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+      _logger.i('[FCM] Unsubscribed from topic: $topic');
+    } catch (e) {
+      _logger.e('[FCM] Erreur unsubscribe topic: $e');
+    }
   }
 
-  /// Supprimer token (logout)
   Future<void> deleteToken() async {
     if (_fcmToken != null) {
       try {
@@ -86,10 +147,15 @@ class SwaFCMService {
         _logger.e('Erreur suppression token serveur: $e');
       }
     }
-    
-    // TODO: await FirebaseMessaging.instance.deleteToken();
+
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (e) {
+      _logger.e('[FCM] Erreur deleteToken: $e');
+    }
+
     _fcmToken = null;
-    _logger.i('[FCM] Token supprimé (placeholder)');
+    _logger.i('[FCM] Token supprimé');
   }
 
   String? get fcmToken => _fcmToken;

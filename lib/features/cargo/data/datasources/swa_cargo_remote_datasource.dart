@@ -1,19 +1,15 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import '../../../../core/services/swa_api_service.dart';
-import '../../../../core/services/token_service.dart';
+import '../../../../core/config/swa_environment.dart';
 
 /// Source de données distante pour les transports de marchandises LOTO SWA
 class SwaCargoRemoteDataSource {
-  final SwaApiService _apiService;
-  final TokenService _tokenService;
+  final Dio _dio;
   final Logger _logger = Logger();
 
   SwaCargoRemoteDataSource({
-    required SwaApiService apiService,
-    required TokenService tokenService,
-  })  : _apiService = apiService,
-        _tokenService = tokenService;
+    required Dio dio,
+  }) : _dio = dio;
 
   /// Créer un transport de marchandises pour une propriété
   Future<Map<String, dynamic>> createPropertyCargoTransport({
@@ -29,7 +25,7 @@ class SwaCargoRemoteDataSource {
     double estimatedValue = 0.0,
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/properties/$propertyId/cargo-transport',
         data: {
           'pickup_address': pickupAddress,
@@ -58,7 +54,7 @@ class SwaCargoRemoteDataSource {
   /// Récupérer le statut de transport de marchandises d'une propriété
   Future<Map<String, dynamic>> getPropertyCargoTransportStatus(String propertyId) async {
     try {
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/properties/$propertyId/cargo-transport/status',
       );
       
@@ -76,7 +72,7 @@ class SwaCargoRemoteDataSource {
   /// Suivre un transport de marchandises en temps réel
   Future<Map<String, dynamic>> trackCargoTransport(String transportId) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/cargo-transports/$transportId/track',
       );
       
@@ -97,7 +93,7 @@ class SwaCargoRemoteDataSource {
     required String reason,
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/cargo-transports/$transportId/cancel',
         data: {
           'reason': reason,
@@ -118,14 +114,26 @@ class SwaCargoRemoteDataSource {
   /// Récupérer les transports de marchandises actifs de l'utilisateur
   Future<Map<String, dynamic>> getActiveCargoTransports() async {
     try {
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/cargo-transports/active',
       );
       
+      _logger.i('Response status: ${response.statusCode}');
+      _logger.i('Response data type: ${response.data.runtimeType}');
+      _logger.i('Response data: ${response.data}');
+      
       if (response.statusCode == 200) {
-        return response.data;
+        // S'assurer que response.data est bien un Map
+        if (response.data is Map<String, dynamic>) {
+          return response.data as Map<String, dynamic>;
+        } else {
+          _logger.e('Response data n\'est pas un Map: ${response.data.runtimeType}');
+          // Sur web, Dio peut retourner autre chose, essayer de convertir
+          return {'cargo_transports': []};
+        }
       } else {
-        throw Exception('Erreur récupération transports cargo actifs: ${response.statusCode}');
+        _logger.e('Erreur récupération transports cargo actifs: ${response.statusCode}');
+        throw Exception('Erreur récupération transports: ${response.statusCode}');
       }
     } catch (e) {
       _logger.e('Erreur API getActiveCargoTransports: $e');
@@ -149,15 +157,27 @@ class SwaCargoRemoteDataSource {
         queryParams['status'] = status;
       }
       
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/cargo-transports/history',
         queryParameters: queryParams,
       );
       
+      _logger.i('Response status: ${response.statusCode}');
+      _logger.i('Response data type: ${response.data.runtimeType}');
+      _logger.i('Response data: ${response.data}');
+      
       if (response.statusCode == 200) {
-        return response.data;
+        // S'assurer que response.data est bien un Map
+        if (response.data is Map<String, dynamic>) {
+          return response.data as Map<String, dynamic>;
+        } else {
+          _logger.e('Response data n\'est pas un Map: ${response.data.runtimeType}');
+          // Sur web, Dio peut retourner autre chose, essayer de convertir
+          return {'cargo_transports': []};
+        }
       } else {
-        throw Exception('Erreur récupération historique transports cargo: ${response.statusCode}');
+        _logger.e('Erreur récupération historique transports cargo: ${response.statusCode}');
+        throw Exception('Erreur récupération historique: ${response.statusCode}');
       }
     } catch (e) {
       _logger.e('Erreur API getCargoTransportHistory: $e');
@@ -176,7 +196,7 @@ class SwaCargoRemoteDataSource {
     double estimatedValue = 0.0,
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/cargo/calculate-cost',
         data: {
           'pickup_address': pickupAddress,

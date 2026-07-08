@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:cross_file/cross_file.dart';
 import 'dart:io';
+import 'dart:typed_data';
 import '../../../../core/theme/swa_theme.dart';
 import 'audio_recorder.dart';
 
@@ -173,9 +175,7 @@ class _MessageInputState extends ConsumerState<MessageInput> {
         await _pickVideo();
         break;
       case 'file':
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sélection de fichier à implémenter')),
-        );
+        await _pickFile();
         break;
       case 'location':
         widget.onAttachmentSelected?.call('location', null, null);
@@ -209,13 +209,46 @@ class _MessageInputState extends ConsumerState<MessageInput> {
         source: ImageSource.gallery,
       );
       if (picked == null) return;
-      
+
       final file = File(picked.path);
       widget.onAttachmentSelected?.call('video', file, picked.name);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erreur sélection vidéo: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: false,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final picked = result.files.first;
+      final path = picked.path;
+      final name = picked.name;
+      final bytes = picked.bytes;
+
+      if (path != null) {
+        final file = File(path);
+        widget.onAttachmentSelected?.call('file', file, name);
+      } else if (bytes != null) {
+        // Sur web ou si path indisponible, on crée un fichier temporaire à partir des bytes
+        final tempDir = Directory.systemTemp;
+        final tempFile = File('${tempDir.path}/$name');
+        await tempFile.writeAsBytes(bytes);
+        widget.onAttachmentSelected?.call('file', tempFile, name);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur sélection fichier: $e')),
         );
       }
     }

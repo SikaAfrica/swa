@@ -1,4 +1,4 @@
-// Widget propriétés récentes SWA
+// Widget propriétés récentes SWA - 1 colonne avec scroll horizontal
 import 'package:flutter/material.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
@@ -20,71 +20,30 @@ class SwaRecentProperties extends StatelessWidget {
       return _buildEmptyState();
     }
 
-    // Calculer le nombre de colonnes selon la taille de l'écran
-    final crossAxisCount = _getCrossAxisCount(context);
-    
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        childAspectRatio: _getChildAspectRatio(context),
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
+    return SizedBox(
+      height: 350, // Hauteur augmentée pour éviter l'overflow
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: properties.length,
+        itemBuilder: (context, index) {
+          return Container(
+            width: MediaQuery.of(context).size.width - 32,
+            margin: const EdgeInsets.only(right: 16),
+            child: SwaPropertyCard(
+              property: properties[index],
+              onTap: () => onPropertyTap(properties[index]),
+              isCompact: false,
+            ),
+          );
+        },
       ),
-      itemCount: properties.length,
-      itemBuilder: (context, index) {
-        return SwaPropertyCard(
-          property: properties[index],
-          onTap: () => onPropertyTap(properties[index]),
-          isCompact: crossAxisCount > 1, // Mode compact pour grilles multi-colonnes
-        );
-      },
     );
-  }
-
-  /// Calculer le nombre de colonnes selon la taille de l'écran
-  int _getCrossAxisCount(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    
-    // Desktop large (> 1400px) : 6 colonnes
-    if (width > 1400) {
-      return 6;
-    }
-    // Desktop moyen (1200-1400px) : 4 colonnes
-    if (width > 1200) {
-      return 4;
-    }
-    // Desktop petit / Tablette large (900-1200px) : 3 colonnes
-    if (width > 900) {
-      return 3;
-    }
-    // Tablette mini (600-900px) : 2 colonnes
-    if (width > 600) {
-      return 2;
-    }
-    // Mobile (< 600px) : 1 colonne
-    return 1;
-  }
-
-  /// Calculer le ratio d'aspect selon la taille de l'écran
-  double _getChildAspectRatio(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    
-    // Desktop : ratio plus large
-    if (width > 1200) {
-      return 0.7;
-    }
-    // Tablette : ratio moyen
-    if (width > 600) {
-      return 0.75;
-    }
-    // Mobile : ratio plus étroit pour une meilleure lisibilité
-    return 0.85;
   }
 
   Widget _buildEmptyState() {
     return Container(
+      height: 350,
       padding: SwaTheme.paddingLarge,
       decoration: BoxDecoration(
         color: SwaTheme.surface,
@@ -92,6 +51,7 @@ class SwaRecentProperties extends StatelessWidget {
         boxShadow: SwaTheme.cardShadow,
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             Icons.home_outlined,

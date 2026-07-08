@@ -8,6 +8,7 @@ import '../../../core/models/swa_models.dart';
 import '../../../core/config/swa_environment.dart';
 import '../../../core/providers/swa_providers.dart';
 import '../../../core/widgets/agent_online_badge.dart';
+import '../../../core/providers/auth_provider.dart';
 import '../../auth/presentation/widgets/auth_required_bottom_sheet.dart';
 import '../../communication/data/models/swa_conversation_model.dart';
 import '../../communication/presentation/pages/swa_chat_page.dart';
@@ -15,11 +16,17 @@ import '../../communication/presentation/pages/swa_chat_page.dart';
 class ContactAgentWidget extends ConsumerWidget {
   final Agent agent;
   final String propertyId;
-  
+  final String? propertyTitle;
+  final String? propertyPrice;
+  final String? propertyImage;
+
   const ContactAgentWidget({
     super.key,
     required this.agent,
     required this.propertyId,
+    this.propertyTitle,
+    this.propertyPrice,
+    this.propertyImage,
   });
 
   @override
@@ -225,6 +232,14 @@ class ContactAgentWidget extends ConsumerWidget {
       await AuthRequiredBottomSheet.show(context);
       return;
     }
+
+    final currentUserId = authState.user?.id;
+    if (currentUserId != null && currentUserId == agent.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vous ne pouvez pas contacter votre propre bien')),
+      );
+      return;
+    }
     
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
@@ -260,6 +275,9 @@ class ContactAgentWidget extends ConsumerWidget {
         type: 'swa_property',
         context: convData,
         propertyId: propertyId,
+        propertyTitle: propertyTitle,
+        propertyPrice: propertyPrice,
+        propertyImage: propertyImage,
       );
 
       messenger.hideCurrentSnackBar();

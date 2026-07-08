@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'api_service.dart';
 import 'sika_sso_service.dart';
 import 'token_storage.dart';
+import 'auth_token_coordinator.dart';
 import '../models/auth_models.dart';
 
 final swaAuthServiceProvider = Provider<SwaAuthService>((ref) {
@@ -222,11 +223,11 @@ class SwaAuthService {
     }
   }
 
-  // Vérifier si l'utilisateur est connecté
+  // Vérifier si l'utilisateur est connecté (token présent et non expiré)
   Future<bool> isLoggedIn() async {
     try {
-      final token = await _tokenStorage.readAccessToken();
-      return token != null;
+      final token = await AuthTokenCoordinator.ensureFreshAccessToken();
+      return token != null && token.isNotEmpty;
     } catch (e) {
       print('SWA Auth: Erreur lors de la vérification de connexion: $e');
       return false;

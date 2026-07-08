@@ -1,10 +1,17 @@
 // Widget carte de propriété SWA
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
 import '../../../core/config/swa_environment.dart';
+import '../../../core/utils/swa_time_utils.dart';
+import '../../../core/providers/swa_providers.dart';
+import '../../../core/widgets/swa_image_viewer.dart';
+import '../../auth/presentation/widgets/auth_required_bottom_sheet.dart';
+import '../../communication/data/models/swa_conversation_model.dart';
+import '../../communication/presentation/pages/swa_chat_page.dart';
 
-class SwaPropertyCard extends StatelessWidget {
+class SwaPropertyCard extends ConsumerWidget {
   final Property property;
   final VoidCallback onTap;
   final bool showActions;
@@ -19,62 +26,99 @@ class SwaPropertyCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        // Pas de width fixe en mode grille, la grille gère la largeur
-        width: isCompact ? null : 300, // null pour s'adapter à la grille
+        width: isCompact ? null : null,
+        constraints: BoxConstraints(
+          minHeight: isCompact ? 200 : 280,
+        ),
         decoration: BoxDecoration(
           color: SwaTheme.surface,
           borderRadius: SwaTheme.borderRadius,
           boxShadow: SwaTheme.cardShadow,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min, // Permet à la colonne de s'adapter
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            _buildImageSection(),
-            _buildContentSection(),
-            if (showActions) _buildActionsSection(),
+            _buildBackgroundImage(),
+            _buildStatusBadge(),
+            if (property.isPromoted) _buildPromotionBadge(),
+            _buildFavoriteButton(),
+            _buildContentOverlay(context, ref),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildImageSection() {
-    return Stack(
-      children: [
-        Container(
-          height: isCompact ? 140 : 160, // Réduit de 160/180 à 140/160
-          width: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(12),
-            ),
-            image: property.images.isNotEmpty
-                ? DecorationImage(
-                    image: NetworkImage(
-                      SwaAppConfig.mediaUrl(property.images.first),
-                    ),
-                    fit: BoxFit.cover,
-                  )
-                : null,
-            color: property.images.isEmpty ? SwaTheme.surfaceVariant : null,
+  Widget _buildBackgroundImage() {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: SwaTheme.borderRadius,
+        image: property.images.isNotEmpty
+            ? DecorationImage(
+                image: NetworkImage(
+                  SwaAppConfig.mediaUrl(property.images.first),
+                ),
+                fit: BoxFit.cover,
+              )
+            : null,
+        color: property.images.isEmpty ? SwaTheme.surfaceVariant : null,
+      ),
+      child: property.images.isEmpty
+          ? Icon(
+              Icons.home_outlined,
+              size: 32,
+              color: SwaTheme.textTertiary,
+            )
+          : null,
+    );
+  }
+
+  Widget _buildContentOverlay(BuildContext context, WidgetRef ref) {
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(12),
           ),
-          child: property.images.isEmpty
-              ? Icon(
-                  Icons.home_outlined,
-                  size: 40, // Réduit de 48 à 40
-                  color: SwaTheme.textTertiary,
-                )
-              : null,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.transparent,
+              Colors.black.withOpacity(0.7),
+              Colors.black.withOpacity(0.85),
+            ],
+            stops: const [0.0, 0.3, 1.0],
+          ),
         ),
-        _buildStatusBadge(),
-        if (property.isPromoted) _buildPromotionBadge(),
-        _buildFavoriteButton(),
-      ],
+        padding: EdgeInsets.all(isCompact ? 4 : 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildTitle(),
+            const SizedBox(height: 2),
+            _buildPrice(),
+            const SizedBox(height: 2),
+            if (!isCompact) ...[
+              _buildDetails(),
+              const SizedBox(height: 2),
+            ],
+            _buildLocation(),
+            if (showActions) ...[
+              const SizedBox(height: 8),
+              _buildActionsSection(context, ref),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -124,37 +168,34 @@ class SwaPropertyCard extends StatelessWidget {
 
   Widget _buildFavoriteButton() {
     return Positioned(
-      bottom: 8,
-      right: 8,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.9),
-          shape: BoxShape.circle,
-        ),
-        child: IconButton(
-          icon: const Icon(Icons.favorite_border),
-          color: SwaTheme.textSecondary,
-          onPressed: () {
-            // TODO: Ajouter aux favoris
-          },
-        ),
+      top: 8,
+      right: property.isPromoted ? 60 : 8, // Décalé si badge promo présent
+      child: IconButton(
+        icon: const Icon(Icons.favorite_border),
+        color: Colors.white,
+        onPressed: () {
+          // TODO: Ajouter aux favoris
+        },
       ),
     );
   }
 
   Widget _buildContentSection() {
     return Padding(
-      padding: EdgeInsets.all(isCompact ? 12 : 16), // Padding réduit en mode compact
+      padding: EdgeInsets.all(isCompact ? 8 : 12), // Padding réduit
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildTitle(),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           _buildPrice(),
-          const SizedBox(height: 4), // Réduit de 6 à 4
-          _buildDetails(),
-          const SizedBox(height: 4), // Réduit de 6 à 4
+          const SizedBox(height: 2),
+          // En mode compact, ne pas afficher les détails (surface, chambres, salles de bain)
+          if (!isCompact) ...[
+            _buildDetails(),
+            const SizedBox(height: 2),
+          ],
           _buildLocation(),
         ],
       ),
@@ -167,7 +208,7 @@ class SwaPropertyCard extends StatelessWidget {
       style: TextStyle(
         fontSize: isCompact ? 14 : 16,
         fontWeight: FontWeight.w600,
-        color: SwaTheme.textPrimary,
+        color: Colors.white,
       ),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
@@ -182,7 +223,7 @@ class SwaPropertyCard extends StatelessWidget {
           style: TextStyle(
             fontSize: isCompact ? 16 : 18,
             fontWeight: FontWeight.bold,
-            color: SwaTheme.primary,
+            color: Colors.white,
           ),
         ),
         if (property.isPromoted && property.discountPercentage != null) ...[
@@ -190,7 +231,7 @@ class SwaPropertyCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: SwaTheme.warning.withOpacity(0.1),
+              color: SwaTheme.warning.withOpacity(0.2),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -214,12 +255,12 @@ class SwaPropertyCard extends StatelessWidget {
           icon: Icons.square_foot,
           text: '${property.area.toInt()}m²',
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 8),
         _buildDetailItem(
           icon: Icons.bed_outlined,
           text: '${property.bedrooms}',
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 8),
         _buildDetailItem(
           icon: Icons.bathtub_outlined,
           text: '${property.bathrooms}',
@@ -234,15 +275,15 @@ class SwaPropertyCard extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: 16,
-          color: SwaTheme.textSecondary,
+          size: 14,
+          color: Colors.white70,
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
         Text(
           text,
-          style: TextStyle(
-            fontSize: 12,
-            color: SwaTheme.textSecondary,
+          style: const TextStyle(
+            fontSize: 11,
+            color: Colors.white70,
           ),
         ),
       ],
@@ -255,69 +296,150 @@ class SwaPropertyCard extends StatelessWidget {
         Icon(
           Icons.location_on_outlined,
           size: 14,
-          color: SwaTheme.textTertiary,
+          color: Colors.white60,
         ),
         const SizedBox(width: 4),
         Expanded(
           child: Text(
             property.location.fullAddress,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
-              color: SwaTheme.textTertiary,
+              color: Colors.white60,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (isCompact)
+          Text(
+            formatShortDuration(property.createdAt),
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.white60,
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildActionsSection() {
+  Widget _buildActionsSection(BuildContext context, WidgetRef ref) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-        isCompact ? 12 : 16, 
-        4, // Réduit de 8 à 4
-        isCompact ? 12 : 16, 
-        8, // Réduit de 12 à 8
+        isCompact ? 8 : 12, 
+        4, 
+        isCompact ? 8 : 12, 
+        8, 
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () {
-                // TODO: Ouvrir le chat IDJOWLE
-              },
-              icon: Icon(Icons.chat_outlined, size: isCompact ? 14 : 16),
-              label: Text('Contacter', style: TextStyle(fontSize: isCompact ? 12 : 14)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: SwaTheme.primary,
-                side: BorderSide(color: SwaTheme.primary),
-                padding: EdgeInsets.symmetric(vertical: isCompact ? 4 : 6),
-                minimumSize: Size(0, isCompact ? 32 : 36), // Hauteur minimale réduite
-              ),
+          GestureDetector(
+            onTap: () => _openIdjowleChat(context, ref),
+            child: Icon(
+              Icons.chat_outlined, 
+              size: isCompact ? 20 : 24,
+              color: Colors.white,
             ),
           ),
-          SizedBox(width: isCompact ? 8 : 12),
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: () {
-                // TODO: Ouvrir les détails
-                onTap();
-              },
-              icon: Icon(Icons.visibility_outlined, size: isCompact ? 14 : 16),
-              label: Text('Voir', style: TextStyle(fontSize: isCompact ? 12 : 14)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: SwaTheme.primary,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(vertical: isCompact ? 4 : 6),
-                minimumSize: Size(0, isCompact ? 32 : 36), // Hauteur minimale réduite
+          if (!isCompact)
+            Text(
+              formatSmartDuration(property.createdAt),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Colors.white60,
               ),
+            ),
+          GestureDetector(
+            onTap: () {
+              if (property.images.isNotEmpty) {
+                SwaImageViewer.show(context, property.images);
+              }
+            },
+            child: Icon(
+              Icons.visibility_outlined,
+              size: isCompact ? 20 : 24,
+              color: Colors.white,
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _openIdjowleChat(BuildContext context, WidgetRef ref) async {
+    final authState = ref.read(authStateProvider);
+    if (!authState.isAuthenticated) {
+      await AuthRequiredBottomSheet.show(context);
+      return;
+    }
+
+    final currentUserId = authState.user?.id;
+    final agentId = property.agentId;
+    if (agentId == null || agentId.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aucun agent disponible pour ce bien')),
+      );
+      return;
+    }
+    if (currentUserId != null && currentUserId == agentId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vous ne pouvez pas contacter votre propre bien')),
+      );
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Ouverture de la conversation...')),
+    );
+
+    try {
+      final dio = ref.read(dioProvider);
+      final response = await dio.post(
+        '/idjowle/conversations/',
+        queryParameters: {
+          'participant_id': agentId,
+          'brand_type': 'property',
+          'brand_id': property.id,
+          'brand_space': 'swa',
+        },
+      );
+
+      final convData = response.data['conversation'] as Map<String, dynamic>?;
+      if (convData == null) return;
+
+      final convId = convData['id']?.toString() ?? convData['_id']?.toString() ?? '';
+      if (convId.isEmpty) return;
+
+      final conversation = SwaConversation(
+        id: convId,
+        participantId: agentId,
+        participantName: property.agentName ?? 'Agent',
+        lastMessage: '',
+        createdAt: convData['created_at']?.toString() ?? DateTime.now().toIso8601String(),
+        type: 'swa_property',
+        context: convData,
+        propertyId: property.id,
+        propertyTitle: property.title,
+        propertyPrice: property.formattedPrice,
+        propertyImage: property.images.isNotEmpty ? property.images.first : null,
+      );
+
+      messenger.hideCurrentSnackBar();
+      nav.push(
+        MaterialPageRoute(builder: (_) => SwaChatPage(conversation: conversation)),
+      );
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Impossible d\'ouvrir la conversation: $e'),
+          backgroundColor: SwaTheme.error,
+        ),
+      );
+    }
   }
 
   Color _getStatusColor() {
@@ -339,3 +461,4 @@ class SwaPropertyCard extends StatelessWidget {
     }
   }
 }
+

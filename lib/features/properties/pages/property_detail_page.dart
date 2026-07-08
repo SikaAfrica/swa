@@ -8,9 +8,15 @@ import '../../../core/providers/swa_providers.dart';
 import '../widgets/property_image_gallery.dart';
 import '../widgets/property_features_widget.dart';
 import '../widgets/contact_agent_widget.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../../../core/providers/swa_access_provider.dart';
+import '../../../core/config/swa_environment.dart';
+import '../../../core/services/auth_token_coordinator.dart';
 import '../../../features/auth/presentation/widgets/auth_required_bottom_sheet.dart';
 import '../../../features/communication/presentation/pages/swa_chat_page.dart';
 import '../../../features/communication/data/models/swa_conversation_model.dart';
+import '../../../features/cargo/presentation/pages/swa_cargo_page.dart';
 
 class PropertyDetailPage extends ConsumerStatefulWidget {
   final String propertyId;
@@ -26,6 +32,75 @@ class PropertyDetailPage extends ConsumerStatefulWidget {
 
 class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
   bool _isFavorite = false;
+  String? _currentUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentUserId();
+  }
+
+  Future<void> _loadCurrentUserId() async {
+    try {
+      final token = await AuthTokenCoordinator.ensureFreshAccessToken();
+      if (token == null) return;
+      final base = SwaAppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '');
+      final response = await http.get(
+        Uri.parse('$base/auth/me'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 200) {
+        final body = json.decode(response.body) as Map<String, dynamic>;
+        final userData = (body['user'] ?? body) as Map<String, dynamic>;
+        final uid = (userData['id'] ?? userData['_id'])?.toString();
+        if (uid != null && mounted) setState(() => _currentUserId = uid);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _deleteProperty(Property property) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la propriété'),
+        content: Text('Supprimer "${property.title}" ? Cette action est irréversible.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Supprimer', style: TextStyle(color: SwaTheme.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final token = await AuthTokenCoordinator.ensureFreshAccessToken();
+      final base = SwaAppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '');
+      final response = await http.delete(
+        Uri.parse('$base/swa/properties/${property.id}'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        ref.invalidate(swaPropertiesProvider);
+        context.pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Propriété supprimée')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: ${response.statusCode}'), backgroundColor: SwaTheme.error),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: SwaTheme.error),
+        );
+      }
+    }
+  }
 
   Future<void> _contactAgentViaChat(Property property) async {
     if (property.agentId == null) return;
@@ -34,6 +109,15 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
     final authState = ref.read(authStateProvider);
     if (!authState.isAuthenticated) {
       await AuthRequiredBottomSheet.show(context);
+      return;
+    }
+
+    // S'assurer que le token est frais avant d'appeler l'API
+    final freshToken = await AuthTokenCoordinator.ensureFreshAccessToken();
+    if (freshToken == null || freshToken.isEmpty) {
+      if (mounted) {
+        await AuthRequiredBottomSheet.show(context);
+      }
       return;
     }
 
@@ -72,6 +156,8 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
         context: convData,
         propertyId: property.id,
         propertyTitle: property.title,
+        propertyPrice: property.formattedPrice,
+        propertyImage: property.images.isNotEmpty ? property.images.first : null,
       );
 
       messenger.hideCurrentSnackBar();
@@ -87,6 +173,10 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
         ),
       );
     }
+  }
+
+  void _openCargoPage() {
+    context.push('/cargo');
   }
 
   Future<void> _toggleFavorite(Property property) async {
@@ -191,6 +281,13 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
   }
 
   Widget _buildAppBar(Property property) {
+    final accessAsync = ref.watch(swaAccessProvider);
+    final canEdit = _currentUserId != null && (
+      _currentUserId == property.ownerId ||
+      _currentUserId == property.agentId ||
+      accessAsync.whenOrNull(data: (a) => a.canPublish) == true
+    );
+
     return SliverAppBar(
       expandedHeight: 0,
       floating: true,
@@ -202,6 +299,19 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
         onPressed: () => context.pop(),
       ),
       actions: [
+        if (canEdit) ...
+          [
+            IconButton(
+              icon: Icon(Icons.edit_outlined, color: SwaTheme.primary, size: 22),
+              tooltip: 'Modifier',
+              onPressed: () => context.push('/edit-property/${property.id}'),
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: SwaTheme.error, size: 22),
+              tooltip: 'Supprimer',
+              onPressed: () => _deleteProperty(property),
+            ),
+          ],
         IconButton(
           icon: Icon(
             _isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -301,22 +411,41 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
             
             const SizedBox(height: 8),
             
-            // Bouton de chat avec l'agent
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _contactAgentViaChat(property),
-                icon: const Icon(Icons.chat),
-                label: Text('Contacter ${property.agentName ?? 'l\'agent'}'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: SwaTheme.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+            // Boutons d'action: Chat et Cargo
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _contactAgentViaChat(property),
+                    icon: const Icon(Icons.chat),
+                    label: Text('Contacter ${property.agentName ?? 'l\'agent'}'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SwaTheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _openCargoPage,
+                    icon: const Icon(Icons.local_shipping),
+                    label: const Text('Transport'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SwaTheme.primary,
+                      side: BorderSide(color: SwaTheme.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             
             const SizedBox(height: 16),
@@ -430,6 +559,7 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
   Widget _buildAgentInfo(Property property) {
     final agentId = property.agentId;
     if (agentId == null || agentId.trim().isEmpty) return const SliverToBoxAdapter();
+    if (_currentUserId != null && _currentUserId == agentId) return const SliverToBoxAdapter();
 
     final agentAsync = ref.watch(swaAgentByIdProvider(agentId));
     return SliverToBoxAdapter(
@@ -446,7 +576,13 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
             if (agentMap == null) return const SizedBox.shrink();
             try {
               final agent = Agent.fromJson(agentMap);
-              return ContactAgentWidget(agent: agent, propertyId: property.id);
+              return ContactAgentWidget(
+                agent: agent,
+                propertyId: property.id,
+                propertyTitle: property.title,
+                propertyPrice: property.formattedPrice,
+                propertyImage: property.images.isNotEmpty ? property.images.first : null,
+              );
             } catch (_) {
               return const SizedBox.shrink();
             }

@@ -15,10 +15,12 @@ class SikaAuthIntegration {
   String? _sikaBaseUrl;
   String? _currentToken;
   SikaUser? _currentUser;
+  bool _isInitialized = false;
 
   // Configuration
   void initialize({String? sikaBaseUrl}) {
     _sikaBaseUrl = sikaBaseUrl ?? 'https://api.sika.ci';
+    _isInitialized = true;
     
     _dio = Dio(BaseOptions(
       baseUrl: _sikaBaseUrl!,
@@ -241,7 +243,12 @@ class SikaAuthIntegration {
   bool get isAuthenticated => _currentToken != null && _currentUser != null;
 
   /// Récupérer l'instance Dio pour les requêtes personnalisées
-  Dio get dio => _dio;
+  Dio get dio {
+    if (!_isInitialized) {
+      initialize();
+    }
+    return _dio;
+  }
 
   // === MÉTHODES COMPATIBILITÉ ===
 

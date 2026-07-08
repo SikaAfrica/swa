@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/swa_theme.dart';
 import '../widgets/delivery_card.dart';
 import '../widgets/delivery_form.dart';
+import '../providers/swa_delivery_provider.dart';
 import '../../data/models/swa_delivery_model.dart';
 
 /// Page principale des livraisons MOTO pour SWA
@@ -254,9 +255,9 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
     try {
       // TODO: Créer la livraison via le repository
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Création de la livraison en cours...'),
-          backgroundColor: SwaTheme.primaryColor,
+        SnackBar(
+          content: const Text('Création de la livraison en cours...'),
+          backgroundColor: SwaTheme.primary,
         ),
       );
 
@@ -266,9 +267,9 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Livraison créée avec succès !'),
-            backgroundColor: SwaTheme.successColor,
+          SnackBar(
+            content: const Text('Livraison créée avec succès !'),
+            backgroundColor: SwaTheme.success,
           ),
         );
         _loadDeliveries();
@@ -362,8 +363,8 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
                   icon: const Icon(Icons.cancel),
                   label: const Text('Annuler la livraison'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: SwaTheme.errorColor,
-                    side: const BorderSide(color: SwaTheme.errorColor),
+                    foregroundColor: SwaTheme.error,
+                    side: BorderSide(color: SwaTheme.error),
                   ),
                 ),
               ),
@@ -398,16 +399,16 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
     try {
       // TODO: Implémenter le suivi de livraison
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Suivi de la livraison en cours...'),
-          backgroundColor: SwaTheme.primaryColor,
+        SnackBar(
+          content: const Text('Suivi de la livraison en cours...'),
+          backgroundColor: SwaTheme.primary,
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Erreur lors du suivi: $e'),
-          backgroundColor: SwaTheme.errorColor,
+          backgroundColor: SwaTheme.error,
         ),
       );
     }
@@ -440,9 +441,9 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
       if (confirmed == true) {
         // TODO: Annuler la livraison via le repository
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Annulation de la livraison en cours...'),
-            backgroundColor: SwaTheme.primaryColor,
+          SnackBar(
+            content: const Text('Annulation de la livraison en cours...'),
+            backgroundColor: SwaTheme.primary,
           ),
         );
 
@@ -451,9 +452,9 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Livraison annulée avec succès !'),
-              backgroundColor: SwaTheme.successColor,
+            SnackBar(
+              content: const Text('Livraison annulée avec succès !'),
+              backgroundColor: SwaTheme.success,
             ),
           );
           _loadDeliveries();
@@ -463,7 +464,7 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Erreur lors de l\'annulation: $e'),
-          backgroundColor: SwaTheme.errorColor,
+          backgroundColor: SwaTheme.error,
         ),
       );
     }

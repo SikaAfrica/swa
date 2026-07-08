@@ -1,4 +1,4 @@
-// Widget propriétés en vedette SWA
+// Widget propriétés en vedette SWA - 2 colonnes synchronisées avec scroll horizontal
 import 'package:flutter/material.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
@@ -20,72 +20,18 @@ class SwaFeaturedProperties extends StatelessWidget {
       return _buildEmptyState();
     }
 
-    // Calculer le nombre de colonnes selon la taille de l'écran
-    final crossAxisCount = _getCrossAxisCount(context);
-    
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        childAspectRatio: _getChildAspectRatio(context),
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
+    return SizedBox(
+      height: 260,
+      child: _SynchronizedCarousel(
+        properties: properties,
+        onPropertyTap: onPropertyTap,
       ),
-      itemCount: properties.length,
-      itemBuilder: (context, index) {
-        return SwaPropertyCard(
-          property: properties[index],
-          onTap: () => onPropertyTap(properties[index]),
-          isCompact: crossAxisCount > 1, // Mode compact pour grilles multi-colonnes
-        );
-      },
     );
-  }
-
-  /// Calculer le nombre de colonnes selon la taille de l'écran
-  int _getCrossAxisCount(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    
-    // Desktop large (> 1400px) : 6 colonnes
-    if (width > 1400) {
-      return 6;
-    }
-    // Desktop moyen (1200-1400px) : 4 colonnes
-    if (width > 1200) {
-      return 4;
-    }
-    // Desktop petit / Tablette large (900-1200px) : 3 colonnes
-    if (width > 900) {
-      return 3;
-    }
-    // Tablette mini (600-900px) : 2 colonnes
-    if (width > 600) {
-      return 2;
-    }
-    // Mobile (< 600px) : 1 colonne
-    return 1;
-  }
-
-  /// Calculer le ratio d'aspect selon la taille de l'écran
-  double _getChildAspectRatio(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    
-    // Desktop : ratio plus large
-    if (width > 1200) {
-      return 0.7;
-    }
-    // Tablette : ratio moyen
-    if (width > 600) {
-      return 0.75;
-    }
-    // Mobile : ratio plus étroit pour une meilleure lisibilité
-    return 0.85;
   }
 
   Widget _buildEmptyState() {
     return Container(
-      height: 200,
+      height: 260,
       padding: SwaTheme.paddingLarge,
       decoration: BoxDecoration(
         color: SwaTheme.surface,
@@ -120,6 +66,55 @@ class SwaFeaturedProperties extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SynchronizedCarousel extends StatefulWidget {
+  final List<Property> properties;
+  final Function(Property) onPropertyTap;
+
+  const _SynchronizedCarousel({
+    required this.properties,
+    required this.onPropertyTap,
+  });
+
+  @override
+  State<_SynchronizedCarousel> createState() => _SynchronizedCarouselState();
+}
+
+class _SynchronizedCarouselState extends State<_SynchronizedCarousel> {
+  late ScrollController _scrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      controller: _scrollController,
+      scrollDirection: Axis.horizontal,
+      itemCount: widget.properties.length,
+      itemBuilder: (context, index) {
+        return Container(
+          width: (MediaQuery.of(context).size.width - 16) / 2,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: SwaPropertyCard(
+            property: widget.properties[index],
+            onTap: () => widget.onPropertyTap(widget.properties[index]),
+            isCompact: true,
+          ),
+        );
+      },
     );
   }
 }

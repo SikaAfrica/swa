@@ -139,11 +139,30 @@ class SwaApiService {
   /// Créer une nouvelle propriété
   Future<ApiResponse<Property>> createProperty(
     Property property, {
+    required String agentId,
     IdjowleSyncService? idjowleSync,
     DjassiSyncService? djassiSync,
   }) async {
     try {
-      final response = await _dio.post('/properties', data: property.toJson());
+      final payload = {
+        'title': property.title,
+        'description': property.description,
+        'price': property.price,
+        'property_type': property.type.name,
+        'transaction': property.transaction.name,
+        'address': {
+          'street': property.location.address,
+          'city': property.location.city,
+          'country': property.location.country,
+        },
+        'area': property.area,
+        'bedrooms': property.bedrooms,
+        'bathrooms': property.bathrooms,
+        'agent_id': agentId,
+        'images': property.images,
+        'features': property.features,
+      };
+      final response = await _dio.post('/properties/', data: payload);
       final apiResponse = _parseObjectResponse<Property>(
         response.data,
         objectKey: 'property',

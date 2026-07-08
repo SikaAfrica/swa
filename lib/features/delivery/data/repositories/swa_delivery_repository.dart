@@ -1,7 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import '../../../../core/services/swa_api_service.dart';
-import '../../../../core/services/token_service.dart';
 import '../datasources/swa_delivery_remote_datasource.dart';
 import '../models/swa_delivery_model.dart';
 

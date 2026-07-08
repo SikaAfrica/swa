@@ -145,15 +145,17 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                         size: 24,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Nouveau transport LOTO Cargo',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: SwaTheme.textColor,
+                      Expanded(
+                        child: Text(
+                          'Nouveau transport LOTO Cargo',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: SwaTheme.textColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
                       IconButton(
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Icons.close),

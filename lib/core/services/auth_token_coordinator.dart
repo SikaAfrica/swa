@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/swa_environment.dart';
+import 'token_storage.dart';
 
 /// JWT Sikapi : access + refresh, clés alignées app Sîka (`auth_token`, `refresh_token`).
 class AuthTokenCoordinator {
@@ -17,15 +18,21 @@ class AuthTokenCoordinator {
 
   static Completer<String?>? _refreshInFlight;
 
+  static final TokenStorage _storage = TokenStorage();
+
   static Future<String?> readAccessToken() async {
+    // Essai via TokenStorage (FlutterSecureStorage sur mobile, SharedPrefs sur web)
+    final secure = (await _storage.readAccessToken())?.trim();
+    if (secure != null && secure.isNotEmpty) return secure;
+    // Fallback SharedPreferences (legacy)
     final prefs = await SharedPreferences.getInstance();
-    final unified = prefs.getString(accessTokenKey)?.trim();
-    if (unified != null && unified.isNotEmpty) return unified;
     final legacy = prefs.getString(legacyAccessKey)?.trim();
     return (legacy != null && legacy.isNotEmpty) ? legacy : null;
   }
 
   static Future<String?> readRefreshToken() async {
+    final secure = (await _storage.readRefreshToken())?.trim();
+    if (secure != null && secure.isNotEmpty) return secure;
     final prefs = await SharedPreferences.getInstance();
     final t = prefs.getString(refreshTokenKey)?.trim();
     return (t != null && t.isNotEmpty) ? t : null;
@@ -35,17 +42,16 @@ class AuthTokenCoordinator {
     String? accessToken,
     String? refreshToken,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
     if (accessToken != null && accessToken.trim().isNotEmpty) {
-      await prefs.setString(accessTokenKey, accessToken.trim());
-      await prefs.remove(legacyAccessKey);
+      await _storage.writeAccessToken(accessToken.trim());
     }
     if (refreshToken != null && refreshToken.trim().isNotEmpty) {
-      await prefs.setString(refreshTokenKey, refreshToken.trim());
+      await _storage.writeRefreshToken(refreshToken.trim());
     }
   }
 
   static Future<void> clearSession() async {
+    await _storage.clearAll();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(accessTokenKey);
     await prefs.remove(refreshTokenKey);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/config/swa_environment.dart';
+import '../../../core/widgets/swa_image_viewer.dart';
 
 class PropertyImageGallery extends StatefulWidget {
   final List<String> images;
@@ -102,6 +103,20 @@ class _PropertyImageGalleryState extends State<PropertyImageGallery> {
               ),
             ),
           
+          // Icône œil pour ouvrir la visionneuse plein écran
+          Positioned(
+            bottom: 12,
+            right: 12,
+            child: GestureDetector(
+              onTap: () => SwaImageViewer.show(context, widget.images, initialIndex: _currentIndex),
+              child: const Icon(
+                Icons.visibility_outlined,
+                color: Colors.black,
+                size: 22,
+              ),
+            ),
+          ),
+
           // Compteur d'images
           if (widget.images.length > 1)
             Positioned(

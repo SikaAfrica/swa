@@ -1,7 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import '../../../../core/services/swa_api_service.dart';
-import '../../../../core/services/token_service.dart';
 import '../datasources/swa_cargo_remote_datasource.dart';
 import '../models/swa_cargo_model.dart';
 
@@ -95,16 +93,35 @@ class SwaCargoRepository {
 
   /// Récupérer les transports de marchandises actifs de l'utilisateur
   Future<List<SwaCargoTransport>> getActiveCargoTransports() async {
-    try {
-      _logger.i('Récupération transports cargo actifs');
-      final transportsData = await _remoteDataSource.getActiveCargoTransports();
-      return transportsData['cargo_transports']
-          .map((data) => SwaCargoTransport.fromJson(data))
+    _logger.i('Récupération transports cargo actifs');
+    final transportsData = await _remoteDataSource.getActiveCargoTransports();
+    _logger.i('Données reçues: $transportsData');
+    _logger.i('Type des données: ${transportsData.runtimeType}');
+    
+    // Sur web, Dio peut retourner directement une liste au lieu d'un Map
+    if (transportsData is List) {
+      _logger.i('Données sont directement une List');
+      return (transportsData as List)
+          .map((data) => SwaCargoTransport.fromJson(data as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      _logger.e('Erreur récupération transports cargo actifs: $e');
-      throw Exception('Impossible de récupérer les transports actifs: ${e.toString()}');
     }
+    
+    final cargoTransportsList = transportsData['cargo_transports'];
+    _logger.i('Liste transports: $cargoTransportsList');
+    
+    if (cargoTransportsList == null) {
+      _logger.w('cargo_transports est null');
+      return [];
+    }
+    
+    if (cargoTransportsList is! List) {
+      _logger.e('cargo_transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
+      return [];
+    }
+    
+    return (cargoTransportsList as List)
+        .map((data) => SwaCargoTransport.fromJson(data as Map<String, dynamic>))
+        .toList();
   }
 
   /// Récupérer l'historique des transports de marchandises
@@ -113,20 +130,39 @@ class SwaCargoRepository {
     int limit = 20,
     String? status,
   }) async {
-    try {
-      _logger.i('Récupération historique transports cargo');
-      final transportsData = await _remoteDataSource.getCargoTransportHistory(
-        page: page,
-        limit: limit,
-        status: status,
-      );
-      return transportsData['cargo_transports']
-          .map((data) => SwaCargoTransport.fromJson(data))
+    _logger.i('Récupération historique transports cargo');
+    final transportsData = await _remoteDataSource.getCargoTransportHistory(
+      page: page,
+      limit: limit,
+      status: status,
+    );
+    _logger.i('Données historique reçues: $transportsData');
+    _logger.i('Type des données: ${transportsData.runtimeType}');
+    
+    // Sur web, Dio peut retourner directement une liste au lieu d'un Map
+    if (transportsData is List) {
+      _logger.i('Données sont directement une List');
+      return (transportsData as List)
+          .map((data) => SwaCargoTransport.fromJson(data as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      _logger.e('Erreur récupération historique transports cargo: $e');
-      throw Exception('Impossible de récupérer l\'historique: ${e.toString()}');
     }
+    
+    final cargoTransportsList = transportsData['cargo_transports'];
+    _logger.i('Liste historique: $cargoTransportsList');
+    
+    if (cargoTransportsList == null) {
+      _logger.w('cargo_transports est null');
+      return [];
+    }
+    
+    if (cargoTransportsList is! List) {
+      _logger.e('cargo_transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
+      return [];
+    }
+    
+    return (cargoTransportsList as List)
+        .map((data) => SwaCargoTransport.fromJson(data as Map<String, dynamic>))
+        .toList();
   }
 
   /// Calculer le coût de transport de marchandises

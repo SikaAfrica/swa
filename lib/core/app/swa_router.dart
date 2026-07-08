@@ -22,7 +22,11 @@ import '../../features/support/pages/support_page.dart';
 import '../../features/contracts/presentation/pages/contracts_page.dart';
 import '../../features/analytics/pages/analytics_page.dart';
 import '../../features/agent/pages/agent_onboarding_page.dart';
-import '../../features/communication/presentation/pages/chat_test_page.dart';
+import '../../features/communication/presentation/pages/swa_chat_page.dart';
+import '../../features/communication/data/models/swa_conversation_model.dart';
+import '../../features/cargo/presentation/pages/swa_cargo_page.dart';
+import '../../features/delivery/presentation/pages/swa_delivery_page.dart';
+import '../../features/home/pages/swa_home_page.dart';
 
 class _AuthRouterRefreshNotifier extends ChangeNotifier {
   void notify() => notifyListeners();
@@ -67,16 +71,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/profile',
         '/add-property',
         '/edit-property',
+        '/market/add',
       ];
       final isPrivate = privatePrefixes.any((p) => path == p || path.startsWith('$p/'));
 
-      // Si pas connecté et route privée => aller sur login (avec next)
-      if (!isAuthenticated && isPrivate && !isLogin) {
-        return Uri(path: '/login', queryParameters: {
-          'next': state.uri.toString(),
-        }).toString();
+      // Si pas connecté => toujours aller sur login (sauf si déjà sur login)
+      if (!isAuthenticated && !isLogin) {
+        return '/login';
       }
-      
+
       // Empêcher d'aller sur login quand déjà connecté
       if (isAuthenticated && isLogin) {
         final next = state.uri.queryParameters['next'];
@@ -84,11 +87,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/';
       }
 
-      // Si pas connecté et route publique => ok
-      if (!isAuthenticated && isPublic) {
-        return null;
-      }
-      
       return null; // Pas de redirection
     },
     routes: [
@@ -110,10 +108,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: '/',
-            name: 'search',
-            builder: (context, state) => PropertySearchPage(
-              initialQuery: state.uri.queryParameters['q'],
-            ),
+            name: 'home',
+            builder: (context, state) => const SwaHomePage(),
           ),
           GoRoute(
             path: '/favorites',
@@ -139,7 +135,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/alerts',
-            builder: (context, state) => const AlertsPage(),
+            redirect: (_, __) => '/notifications',
           ),
           GoRoute(
             path: '/reports',
@@ -170,16 +166,42 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const AnalyticsPage(),
           ),
           GoRoute(
+            path: '/delivery',
+            builder: (context, state) => const SwaDeliveryPage(),
+          ),
+          GoRoute(
+            path: '/cargo',
+            builder: (context, state) => const SwaCargoPage(),
+          ),
+          GoRoute(
             path: '/agent-onboarding',
             builder: (context, state) => const AgentOnboardingPage(),
           ),
+          GoRoute(
+            path: '/chat/:conversationId',
+            builder: (context, state) {
+              final conversationId = state.pathParameters['conversationId']!;
+              // TODO: Récupérer la conversation depuis le backend
+              // Pour l'instant, on utilise une conversation fictive
+              final conversation = SwaConversation(
+                id: conversationId,
+                participantId: 'agent_123',
+                participantName: 'Agent Immobilier',
+                lastMessage: '',
+                createdAt: DateTime.now().toIso8601String(),
+                type: 'swa_property',
+                context: {},
+                propertyId: 'prop_123',
+                propertyTitle: 'Villa Marcory',
+              );
+              return SwaChatPage(conversation: conversation);
+            },
+          ),
+          GoRoute(
+            path: '/cargo',
+            builder: (context, state) => const SwaCargoPage(),
+          ),
         ],
-      ),
-      
-      // Route de test chat (sans navigation bottom)
-      GoRoute(
-        path: '/chat-test',
-        builder: (context, state) => const ChatTestPage(),
       ),
       
       // Routes de détails (sans navigation bottom)
@@ -224,22 +246,25 @@ class SwaMainPage extends StatefulWidget {
 class _SwaMainPageState extends State<SwaMainPage> {
   int _currentIndex = 0;
 
+  int _indexFromLocation(String location) {
+    if (location.startsWith('/market')) return 2;
+    return 0;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final location = GoRouterState.of(context).uri.path;
+    _currentIndex = _indexFromLocation(location);
+
     return SwaScrollableNavigation(
       currentIndex: _currentIndex,
       onIndexChanged: (index) {
-        setState(() {
-          _currentIndex = index;
-        });
-        
-        // Navigation avec GoRouter
+        // Index 1 = Publier : action gérée dans SwaScrollableNavigation._handlePublish
+        if (index == 1) return;
+        setState(() => _currentIndex = index);
         switch (index) {
           case 0:
             context.go('/');
-            break;
-          case 1:
-            context.go('/visits');
             break;
           case 2:
             context.go('/market');

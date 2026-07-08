@@ -5,69 +5,116 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/providers/swa_providers.dart';
 
-class NotificationsPage extends ConsumerWidget {
+class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final notificationsAsync = ref.watch(swaNotificationsProvider);
-    final notifier = ref.read(swaNotificationsProvider.notifier);
-
-    final hasUnread = notificationsAsync.whenOrNull(
-          data: (list) => list.any((n) => !n.isRead),
-        ) ??
-        false;
-
-    return Scaffold(
-      backgroundColor: SwaTheme.background,
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        backgroundColor: SwaTheme.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/');
-            }
-          },
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: SwaTheme.background,
+        appBar: AppBar(
+          title: const Text('Notifications'),
+          backgroundColor: SwaTheme.surface,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/');
+              }
+            },
+          ),
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Notifications'),
+              Tab(text: 'Alertes'),
+            ],
+          ),
         ),
-        actions: [
-          if (hasUnread)
-            TextButton(
-              onPressed: () => notifier.markAllAsRead(),
-              child: Text('Tout lire', style: TextStyle(color: SwaTheme.primary)),
+        body: TabBarView(
+          children: [
+            _NotificationListTab(
+              provider: swaNotificationsProvider,
+              emptyTitle: 'Aucune notification',
+              emptySubtitle: 'Vous n\'avez pas encore de notifications.',
             ),
-        ],
-      ),
-      body: notificationsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => _buildErrorState(ref),
-        data: (notifications) {
-          if (notifications.isEmpty) return _buildEmptyState(context);
-          return RefreshIndicator(
-            onRefresh: () => notifier.refresh(),
-            child: ListView.builder(
-              padding: SwaTheme.paddingMedium,
-              itemCount: notifications.length,
-              itemBuilder: (context, index) {
-                final n = notifications[index];
-                return NotificationCard(
-                  notification: n,
-                  onTap: () => notifier.markAsRead(n.id),
-                  onDelete: () => notifier.delete(n.id),
-                );
-              },
+            _NotificationListTab(
+              provider: swaAlertsProvider,
+              emptyTitle: 'Aucune alerte',
+              emptySubtitle: 'L\'équipe SIKA n\'a pas encore envoyé d\'alerte.',
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
+}
 
-  Widget _buildErrorState(WidgetRef ref) {
+class _NotificationListTab extends ConsumerWidget {
+  final StateNotifierProvider<SwaNotificationsNotifier, AsyncValue<List<SwaNotification>>> provider;
+  final String emptyTitle;
+  final String emptySubtitle;
+
+  const _NotificationListTab({
+    required this.provider,
+    required this.emptyTitle,
+    required this.emptySubtitle,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notificationsAsync = ref.watch(provider);
+    final notifier = ref.read(provider.notifier);
+
+    return notificationsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => _buildErrorState(ref, notifier),
+      data: (notifications) {
+        if (notifications.isEmpty) return _buildEmptyState(context);
+        return RefreshIndicator(
+          onRefresh: () => notifier.refresh(),
+          child: ListView.builder(
+            padding: SwaTheme.paddingMedium,
+            itemCount: notifications.length,
+            itemBuilder: (context, index) {
+              final n = notifications[index];
+              return NotificationCard(
+                notification: n,
+                onTap: () {
+                  notifier.markAsRead(n.id);
+                  ref.invalidate(swaUnreadCountProvider);
+                  final conversationId = n.data?['conversation_id']?.toString();
+                  if (conversationId != null && conversationId.isNotEmpty) {
+                    context.push('/chat?id=$conversationId');
+                    return;
+                  }
+                  final propertyId = n.data?['property_id']?.toString();
+                  if (propertyId != null && propertyId.isNotEmpty) {
+                    final visitId = n.data?['visit_id']?.toString();
+                    if (visitId != null && visitId.isNotEmpty) {
+                      context.push('/visits');
+                    } else {
+                      context.push('/property/$propertyId');
+                    }
+                  }
+                },
+                onDelete: () {
+                  notifier.delete(n.id);
+                  ref.invalidate(swaUnreadCountProvider);
+                },
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildErrorState(WidgetRef ref, SwaNotificationsNotifier notifier) {
     return Center(
       child: Padding(
         padding: SwaTheme.paddingLarge,
@@ -88,7 +135,7 @@ class NotificationsPage extends ConsumerWidget {
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: () => ref.read(swaNotificationsProvider.notifier).refresh(),
+              onPressed: () => notifier.refresh(),
               icon: const Icon(Icons.refresh),
               label: const Text('Réessayer'),
               style: ElevatedButton.styleFrom(backgroundColor: SwaTheme.primary, foregroundColor: Colors.white),
@@ -109,12 +156,12 @@ class NotificationsPage extends ConsumerWidget {
             Icon(Icons.notifications_none, size: 64, color: SwaTheme.textTertiary),
             const SizedBox(height: 16),
             Text(
-              'Aucune notification',
+              emptyTitle,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: SwaTheme.textPrimary),
             ),
             const SizedBox(height: 8),
             Text(
-              'Vous n\'avez pas encore de notifications',
+              emptySubtitle,
               style: TextStyle(fontSize: 14, color: SwaTheme.textSecondary),
               textAlign: TextAlign.center,
             ),
@@ -222,6 +269,18 @@ class NotificationCard extends StatelessWidget {
       case 'visit':    return SwaTheme.info;
       case 'price':    return SwaTheme.warning;
       case 'message':  return SwaTheme.primary;
+      case 'new_favorite': return SwaTheme.warning;
+      case 'new_review':   return SwaTheme.primary;
+      case 'market_message': return SwaTheme.info;
+      case 'new_order':      return SwaTheme.success;
+      case 'order_placed':   return SwaTheme.success;
+      case 'kyc_validated':  return SwaTheme.success;
+      case 'kyc_rejected':   return SwaTheme.errorColor;
+      case 'agent_activated': return SwaTheme.success;
+      case 'subscription_created': return SwaTheme.primary;
+      case 'sika_alert': return SwaTheme.warning;
+      case 'admin_notification': return SwaTheme.info;
+      case 'subscription_expired': return SwaTheme.errorColor;
       default:         return SwaTheme.textSecondary;
     }
   }
@@ -232,6 +291,18 @@ class NotificationCard extends StatelessWidget {
       case 'visit':    return Icons.calendar_today_outlined;
       case 'price':    return Icons.trending_down;
       case 'message':  return Icons.message_outlined;
+      case 'new_favorite': return Icons.star_border;
+      case 'new_review':   return Icons.rate_review_outlined;
+      case 'market_message': return Icons.shopping_bag_outlined;
+      case 'new_order':      return Icons.local_shipping_outlined;
+      case 'order_placed':   return Icons.check_circle_outline;
+      case 'kyc_validated':  return Icons.verified_user_outlined;
+      case 'kyc_rejected':   return Icons.cancel_outlined;
+      case 'agent_activated': return Icons.person_outline;
+      case 'subscription_created': return Icons.card_membership_outlined;
+      case 'sika_alert': return Icons.campaign_outlined;
+      case 'admin_notification': return Icons.admin_panel_settings_outlined;
+      case 'subscription_expired': return Icons.timer_off_outlined;
       default:         return Icons.notifications_outlined;
     }
   }

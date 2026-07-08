@@ -3,15 +3,22 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
 import '../../../core/config/swa_environment.dart';
+import '../../../core/utils/swa_time_utils.dart';
 
 class SwaPropertyGrid extends StatelessWidget {
   final List<Property> properties;
   final Function(Property) onPropertyTap;
+  final bool shrinkWrap;
+  final ScrollPhysics? physics;
+  final int? crossAxisCount;
 
   const SwaPropertyGrid({
     super.key,
     required this.properties,
     required this.onPropertyTap,
+    this.shrinkWrap = false,
+    this.physics,
+    this.crossAxisCount,
   });
 
   @override
@@ -19,16 +26,18 @@ class SwaPropertyGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final screenWidth = constraints.maxWidth;
-        final crossAxisCount = screenWidth > 600 ? 3 : 2;
-        final cardWidth = (screenWidth - 32 - (crossAxisCount - 1) * 12) / crossAxisCount;
+        final effectiveCrossAxisCount = crossAxisCount ?? (screenWidth > 600 ? 3 : 2);
+        final cardWidth = (screenWidth - 32 - (effectiveCrossAxisCount - 1) * 12) / effectiveCrossAxisCount;
         final imageHeight = cardWidth * 0.62;
         final contentHeight = 106.0;
         final cardHeight = imageHeight + contentHeight;
 
         return GridView.builder(
           padding: SwaTheme.paddingMedium,
+          shrinkWrap: shrinkWrap,
+          physics: physics,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
+            crossAxisCount: effectiveCrossAxisCount,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
             mainAxisExtent: cardHeight,
@@ -165,6 +174,10 @@ class _PropertyCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                      ),
+                      Text(
+                        formatShortDuration(property.createdAt),
+                        style: TextStyle(fontSize: 11, color: SwaTheme.textTertiary),
                       ),
                     ],
                   ),

@@ -47,6 +47,9 @@ dependencies:
   app_links: ^6.4.1
   package_info_plus: ^8.0.0
   image_picker: ^1.1.2
+  file_picker: ^8.0.0+1
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
   web_socket_channel: ^2.4.5
   logger: ^2.0.2
   

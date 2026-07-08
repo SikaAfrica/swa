@@ -4,6 +4,7 @@ import '../../../../core/theme/swa_theme.dart';
 import '../widgets/cargo_transport_card.dart';
 import '../widgets/cargo_transport_form.dart';
 import '../../data/models/swa_cargo_model.dart';
+import '../providers/swa_cargo_provider.dart';
 
 /// Page principale des transports de marchandises LOTO pour SWA
 class SwaCargoPage extends ConsumerStatefulWidget {
@@ -16,99 +17,19 @@ class SwaCargoPage extends ConsumerStatefulWidget {
 class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   bool _isLoading = false;
-  List<SwaCargoTransport> _activeTransports = [];
-  List<SwaCargoTransport> _transportHistory = [];
+  // Paramètres stables pour éviter les rechargements infinis
+  static const _historyParams = {'page': 1, 'limit': 20};
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _loadTransports();
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadTransports() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      // TODO: Charger les transports depuis le repository
-      // final cargoRepository = ref.read(cargoRepositoryProvider);
-      // _activeTransports = await cargoRepository.getActiveCargoTransports();
-      // _transportHistory = await cargoRepository.getCargoTransportHistory();
-      
-      // Données simulées pour le moment
-      _activeTransports = [
-        SwaCargoTransport(
-          id: 'cargo_1',
-          userId: 'user_123',
-          propertyId: 'prop_1',
-          propertyTitle: 'Villa Marcory',
-          agentId: 'agent_1',
-          agentName: 'Agent Koffi',
-          pickupAddress: 'Abidjan, Zone Industrielle',
-          deliveryAddress: 'Abidjan, Marcory',
-          cargoType: 'furniture',
-          description: 'Meubles de salon et chambre',
-          weight: 250.0,
-          volume: 2.5,
-          status: 'in_transit',
-          createdAt: DateTime.now().subtract(const Duration(hours: 3)).toIso8601String(),
-          confirmedAt: DateTime.now().subtract(const Duration(hours: 2, minutes: 45)).toIso8601String(),
-          loadingStartedAt: DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
-          inTransitAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
-          estimatedCost: 15000.0,
-          currency: 'XOF',
-          priority: 'normal',
-          estimatedValue: 250000.0,
-        ),
-      ];
-      
-      _transportHistory = [
-        SwaCargoTransport(
-          id: 'cargo_2',
-          userId: 'user_123',
-          propertyId: 'prop_2',
-          propertyTitle: 'Appartement Plateau',
-          agentId: 'agent_2',
-          agentName: 'Agent Kouame',
-          pickupAddress: 'Abidjan, Magasin Bricolage',
-          deliveryAddress: 'Abidjan, Plateau',
-          cargoType: 'materials',
-          description: 'Matériaux de rénovation',
-          weight: 150.0,
-          volume: 1.8,
-          status: 'completed',
-          createdAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
-          confirmedAt: DateTime.now().subtract(const Duration(days: 2, hours: 2)).toIso8601String(),
-          loadingStartedAt: DateTime.now().subtract(const Duration(days: 2, hours: 1)).toIso8601String(),
-          inTransitAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
-          unloadingStartedAt: DateTime.now().subtract(const Duration(days: 1, hours: 23)).toIso8601String(),
-          completedAt: DateTime.now().subtract(const Duration(days: 1, hours: 22)).toIso8601String(),
-          finalCost: 12000.0,
-          currency: 'XOF',
-          priority: 'normal',
-          estimatedValue: 80000.0,
-        ),
-      ];
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur de chargement: $e'),
-          backgroundColor: SwaTheme.errorColor,
-        ),
-      );
-    } finally {
-      setState(() {
-        _isLoading = false;
-      });
-    }
   }
 
   @override
@@ -146,97 +67,161 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
   }
 
   Widget _buildActiveTransports() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final activeTransportsAsync = ref.watch(activeCargoTransportsProvider);
 
-    if (_activeTransports.isEmpty) {
-      return Center(
+    return activeTransportsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.local_shipping_outlined,
+              Icons.error_outline,
               size: 64,
-              color: SwaTheme.textSecondaryColor,
+              color: SwaTheme.errorColor,
             ),
             const SizedBox(height: 16),
             Text(
-              'Aucun transport actif',
+              'Erreur de chargement',
               style: TextStyle(
-                color: SwaTheme.textSecondaryColor,
+                color: SwaTheme.errorColor,
                 fontSize: 16,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Créez votre premier transport de marchandises',
+              error.toString(),
               style: TextStyle(
                 color: SwaTheme.textSecondaryColor,
                 fontSize: 14,
               ),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadTransports,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _activeTransports.length,
-        itemBuilder: (context, index) {
-          final transport = _activeTransports[index];
-          return CargoTransportCard(
-            transport: transport,
-            onTap: () => _showTransportDetails(transport),
-            onTrack: transport.canTrack ? () => _trackTransport(transport) : null,
-            onCancel: transport.canCancel ? () => _cancelTransport(transport) : null,
-          );
-        },
       ),
+      data: (activeTransports) {
+        if (activeTransports.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.local_shipping_outlined,
+                  size: 64,
+                  color: SwaTheme.textSecondaryColor,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Aucun transport actif',
+                  style: TextStyle(
+                    color: SwaTheme.textSecondaryColor,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Créez votre premier transport de marchandises',
+                  style: TextStyle(
+                    color: SwaTheme.textSecondaryColor,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () => ref.refresh(activeCargoTransportsProvider.future),
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: activeTransports.length,
+            itemBuilder: (context, index) {
+              final transport = activeTransports[index];
+              return CargoTransportCard(
+                transport: transport,
+                onTap: () => _showTransportDetails(transport),
+                onTrack: transport.canTrack ? () => _trackTransport(transport) : null,
+                onCancel: transport.canCancel ? () => _cancelTransport(transport) : null,
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
   Widget _buildTransportHistory() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final historyAsync = ref.watch(cargoTransportHistoryProvider(_historyParams));
 
-    if (_transportHistory.isEmpty) {
-      return Center(
+    return historyAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.history,
+              Icons.error_outline,
               size: 64,
-              color: SwaTheme.textSecondaryColor,
+              color: SwaTheme.errorColor,
             ),
             const SizedBox(height: 16),
             Text(
-              'Aucun historique de transport',
+              'Erreur de chargement',
               style: TextStyle(
-                color: SwaTheme.textSecondaryColor,
+                color: SwaTheme.errorColor,
                 fontSize: 16,
               ),
             ),
+            const SizedBox(height: 8),
+            Text(
+              error.toString(),
+              style: TextStyle(
+                color: SwaTheme.textSecondaryColor,
+                fontSize: 14,
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
-      );
-    }
+      ),
+      data: (transportHistory) {
+        if (transportHistory.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.history,
+                  size: 64,
+                  color: SwaTheme.textSecondaryColor,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Aucun historique de transport',
+                  style: TextStyle(
+                    color: SwaTheme.textSecondaryColor,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _transportHistory.length,
-      itemBuilder: (context, index) {
-        final transport = _transportHistory[index];
-        return CargoTransportCard(
-          transport: transport,
-          onTap: () => _showTransportDetails(transport),
-          onTrack: null, // Les transports terminés ne peuvent pas être suivis
-          onCancel: null, // Les transports terminés ne peuvent pas être annulés
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: transportHistory.length,
+          itemBuilder: (context, index) {
+            final transport = transportHistory[index];
+            return CargoTransportCard(
+              transport: transport,
+              onTap: () => _showTransportDetails(transport),
+              onTrack: null, // Les transports terminés ne peuvent pas être suivis
+              onCancel: null, // Les transports terminés ne peuvent pas être annulés
+            );
+          },
         );
       },
     );
@@ -268,26 +253,39 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
     double estimatedValue = 0.0,
   }) async {
     try {
-      // TODO: Créer le transport via le repository
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Création du transport en cours...'),
           backgroundColor: SwaTheme.primaryColor,
         ),
       );
 
-      // Simuler la création
-      await Future.delayed(const Duration(seconds: 2));
+      // Utiliser le provider pour créer le transport
+      // Pour l'instant, on utilise une propriété fictive
+      final createParams = {
+        'property_id': 'prop_123', // TODO: Récupérer la propriété actuelle
+        'pickup_address': pickupAddress,
+        'delivery_address': deliveryAddress,
+        'cargo_type': cargoType,
+        'description': description,
+        'weight': weight,
+        'volume': volume,
+        'priority': priority,
+        if (specialInstructions != null) 'special_instructions': specialInstructions,
+        'estimated_value': estimatedValue,
+      };
+
+      await ref.read(createCargoTransportProvider(createParams).future);
 
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Transport créé avec succès !'),
-            backgroundColor: SwaTheme.successColor,
+            backgroundColor: SwaTheme.success,
           ),
         );
-        _loadTransports();
+        ref.invalidate(activeCargoTransportsProvider);
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -411,7 +409,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
                   label: const Text('Annuler le transport'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: SwaTheme.errorColor,
-                    side: const BorderSide(color: SwaTheme.errorColor),
+                    side: BorderSide(color: SwaTheme.errorColor),
                   ),
                 ),
               ),
@@ -446,7 +444,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
     try {
       // TODO: Implémenter le suivi de transport
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Suivi du transport en cours...'),
           backgroundColor: SwaTheme.primaryColor,
         ),
@@ -488,7 +486,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
       if (confirmed == true) {
         // TODO: Annuler le transport via le repository
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Annulation du transport en cours...'),
             backgroundColor: SwaTheme.primaryColor,
           ),
@@ -499,12 +497,12 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text('Transport annulé avec succès !'),
-              backgroundColor: SwaTheme.successColor,
+              backgroundColor: SwaTheme.success,
             ),
           );
-          _loadTransports();
+          ref.invalidate(activeCargoTransportsProvider);
         }
       }
     } catch (e) {

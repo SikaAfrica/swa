@@ -1,19 +1,15 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import '../../../../core/services/swa_api_service.dart';
-import '../../../../core/services/token_service.dart';
+import '../../../../core/config/swa_environment.dart';
 
 /// Source de données distante pour les livraisons MOTO SWA
 class SwaDeliveryRemoteDataSource {
-  final SwaApiService _apiService;
-  final TokenService _tokenService;
+  final Dio _dio;
   final Logger _logger = Logger();
 
   SwaDeliveryRemoteDataSource({
-    required SwaApiService apiService,
-    required TokenService tokenService,
-  })  : _apiService = apiService,
-        _tokenService = tokenService;
+    required Dio dio,
+  }) : _dio = dio;
 
   /// Créer une livraison pour une propriété
   Future<Map<String, dynamic>> createPropertyDelivery({
@@ -24,7 +20,7 @@ class SwaDeliveryRemoteDataSource {
     String? deliveryInstructions,
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/properties/$propertyId/delivery',
         data: {
           'pickup_address': pickupAddress,
@@ -48,7 +44,7 @@ class SwaDeliveryRemoteDataSource {
   /// Récupérer le statut de livraison d'une propriété
   Future<Map<String, dynamic>> getPropertyDeliveryStatus(String propertyId) async {
     try {
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/properties/$propertyId/delivery/status',
       );
       
@@ -66,7 +62,7 @@ class SwaDeliveryRemoteDataSource {
   /// Suivre une livraison en temps réel
   Future<Map<String, dynamic>> trackDelivery(String deliveryId) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/deliveries/$deliveryId/track',
       );
       
@@ -87,7 +83,7 @@ class SwaDeliveryRemoteDataSource {
     required String reason,
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/deliveries/$deliveryId/cancel',
         data: {
           'reason': reason,
@@ -108,7 +104,7 @@ class SwaDeliveryRemoteDataSource {
   /// Récupérer les livraisons actives de l'utilisateur
   Future<Map<String, dynamic>> getActiveDeliveries() async {
     try {
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/deliveries/active',
       );
       
@@ -139,7 +135,7 @@ class SwaDeliveryRemoteDataSource {
         queryParams['status'] = status;
       }
       
-      final response = await _apiService.get(
+      final response = await _dio.get(
         '/swa/deliveries/history',
         queryParameters: queryParams,
       );
@@ -165,7 +161,7 @@ class SwaDeliveryRemoteDataSource {
     String priority = 'normal',
   }) async {
     try {
-      final response = await _apiService.post(
+      final response = await _dio.post(
         '/swa/delivery/calculate-cost',
         data: {
           'pickup_address': pickupAddress,

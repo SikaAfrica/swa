@@ -63,6 +63,10 @@ final swaSearchParamsProvider = StateProvider<PropertySearchParams>(
   (ref) => const PropertySearchParams(),
 );
 
+// ─── Provider global de recherche market ──────────────────────────────────────
+
+final swaMarketSearchQueryProvider = StateProvider<String>((ref) => '');
+
 // ─── Provider global de recherche visites ─────────────────────────────────────
 
 final swaVisitSearchQueryProvider = StateProvider<String>((ref) => '');
@@ -404,16 +408,20 @@ class SwaNotification {
   final String title;
   final String message;
   final String type;
+  final String source;
   final bool isRead;
   final DateTime createdAt;
+  final Map<String, dynamic>? data;
 
   const SwaNotification({
     required this.id,
     required this.title,
     required this.message,
     required this.type,
+    this.source = 'swa',
     required this.isRead,
     required this.createdAt,
+    this.data,
   });
 
   factory SwaNotification.fromJson(Map<String, dynamic> json) {
@@ -422,10 +430,12 @@ class SwaNotification {
       title: json['title'] as String? ?? '',
       message: json['message'] as String? ?? '',
       type: json['type'] as String? ?? 'general',
+      source: json['source'] as String? ?? 'swa',
       isRead: json['is_read'] as bool? ?? false,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
+      data: json['data'] is Map ? Map<String, dynamic>.from(json['data'] as Map) : null,
     );
   }
 
@@ -434,25 +444,34 @@ class SwaNotification {
         title: title,
         message: message,
         type: type,
+        source: source,
         isRead: isRead ?? this.isRead,
         createdAt: createdAt,
+        data: data,
       );
 }
 
 class SwaNotificationsNotifier
     extends StateNotifier<AsyncValue<List<SwaNotification>>> {
   final Dio _dio;
+  final String? _source;
 
-  SwaNotificationsNotifier(this._dio) : super(const AsyncValue.loading()) {
+  SwaNotificationsNotifier(this._dio, {String? source})
+      : _source = source,
+        super(const AsyncValue.loading()) {
     _load();
   }
 
   Future<void> _load() async {
     state = const AsyncValue.loading();
     try {
+      final params = <String, dynamic>{'limit': 50};
+      if (_source != null && _source.isNotEmpty) {
+        params['source'] = _source;
+      }
       final response = await _dio.get(
         '/swa/notifications',
-        queryParameters: {'limit': 50},
+        queryParameters: params,
       );
       final data = response.data;
       List<SwaNotification> list = [];
@@ -509,8 +528,31 @@ class SwaNotificationsNotifier
 
 final swaNotificationsProvider =
     StateNotifierProvider<SwaNotificationsNotifier, AsyncValue<List<SwaNotification>>>(
-  (ref) => SwaNotificationsNotifier(ref.watch(dioProvider)),
+  (ref) => SwaNotificationsNotifier(ref.watch(dioProvider), source: 'swa'),
 );
+
+final swaAlertsProvider =
+    StateNotifierProvider<SwaNotificationsNotifier, AsyncValue<List<SwaNotification>>>(
+  (ref) => SwaNotificationsNotifier(ref.watch(dioProvider), source: 'sika'),
+);
+
+final swaUnreadCountProvider = StreamProvider<int>((ref) async* {
+  final dio = ref.watch(dioProvider);
+  while (true) {
+    try {
+      final response = await dio.get('/swa/notifications/count');
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        yield (data['unread_count'] as int?) ?? 0;
+      } else {
+        yield 0;
+      }
+    } catch (_) {
+      yield 0;
+    }
+    await Future.delayed(const Duration(seconds: 30));
+  }
+});
 
 // ─── Préférences utilisateur ──────────────────────────────────────────────────
 

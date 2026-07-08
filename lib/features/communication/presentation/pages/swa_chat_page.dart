@@ -1,17 +1,19 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:logger/logger.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/theme/swa_theme.dart';
 import '../../../../core/providers/swa_providers.dart';
-import '../../../../core/providers/auth_provider.dart';
 import '../../../../core/providers/swa_chat_websocket_provider.dart';
 import '../../../../core/config/swa_environment.dart';
 import '../../../../core/services/token_storage.dart';
+import '../../../../core/services/auth_token_coordinator.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/message_input.dart';
 import '../widgets/call_controls.dart';
@@ -52,17 +54,65 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   // Réactions
   Map<String, List<String>> _messageReactions = {}; // message_id -> [emoji]
 
+  // Image de la propriété (contexte + envoi automatique)
+  bool _showPropertyHeader = true;
+  bool _isSendingPropertyImage = false;
+
   // Contrôles d'appel vidéo
   bool _isMuted = false;
   bool _isSpeakerOn = false;
   bool _isVideoOn = true;
   bool _isInCall = false;
 
+  String _extensionFromFilename(String? filename, String type) {
+    if (filename != null && filename.contains('.')) {
+      return filename.split('.').last.toLowerCase();
+    }
+    return switch (type) {
+      'image' => 'jpg',
+      'video' => 'mp4',
+      'audio' => 'mp3',
+      _ => 'bin',
+    };
+  }
+
+  dynamic _mediaTypeFor(String type, String ext) {
+    return switch (type) {
+      'image' => DioMediaType('image', ext == 'png' ? 'png' : 'jpeg'),
+      'video' => DioMediaType('video', ext),
+      'audio' => DioMediaType('audio', ext == 'mp3' ? 'mpeg' : ext),
+      'file' => DioMediaType('application', 'octet-stream'),
+      _ => DioMediaType('application', 'octet-stream'),
+    };
+  }
+
   @override
   void initState() {
     super.initState();
     _myUserId = ref.read(authStateProvider).user?.id;
-    _loadMessages();
+    _loadMessages().then((success) {
+      if (!success) {
+        _logger.w('Messages non chargés, envoi de l\'image quand même');
+      }
+      final propertyImage = widget.conversation.propertyImage;
+      if (propertyImage != null && propertyImage.isNotEmpty && !_hasItemImageMessage(propertyImage)) {
+        _sendPropertyImage();
+      }
+      final marketImage = widget.conversation.marketItemImage;
+      if (marketImage != null && marketImage.isNotEmpty && !_hasItemImageMessage(marketImage)) {
+        _sendMarketItemImage();
+      }
+    }).catchError((_) {
+      _logger.w('Erreur chargement messages, tentative envoi image quand même');
+      final propertyImage = widget.conversation.propertyImage;
+      if (propertyImage != null && propertyImage.isNotEmpty) {
+        _sendPropertyImage();
+      }
+      final marketImage = widget.conversation.marketItemImage;
+      if (marketImage != null && marketImage.isNotEmpty) {
+        _sendMarketItemImage();
+      }
+    });
     _connectWebSocket();
     _startPolling(); // Fallback si WebSocket échoue
     _loadPendingVisit();
@@ -70,8 +120,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
   @override
   void dispose() {
+    final wsService = ref.read(swaChatWebSocketServiceProvider);
     _wsSubscription?.cancel();
-    ref.read(swaChatWebSocketServiceProvider).disconnect();
+    wsService.disconnect();
     _pollTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
@@ -81,10 +132,14 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   /// Connecter au WebSocket pour messages temps réel
   void _connectWebSocket() async {
     final wsService = ref.read(swaChatWebSocketServiceProvider);
-    final tokenStorage = TokenStorage();
-    final token = await tokenStorage.readAccessToken();
     final baseUrl = SwaAppConfig.apiBaseUrl;
-    
+    String? token;
+    try {
+      token = await AuthTokenCoordinator.ensureFreshAccessToken();
+    } catch (e) {
+      _logger.w('Impossible de rafraîchir le token WebSocket: $e');
+    }
+
     wsService.connect(
       conversationId: widget.conversation.id,
       baseUrl: baseUrl,
@@ -169,9 +224,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   }
 
   Future<void> _loadPendingVisit() async {
+    final pendingFuture = ref.read(swaPendingVisitsProvider.future);
+    final agentId = widget.conversation.participantId;
     try {
-      final pending = await ref.read(swaPendingVisitsProvider.future);
-      final agentId = widget.conversation.participantId;
+      final pending = await pendingFuture;
       final match = pending.where((v) => v.agentId == agentId || v.userId == agentId).toList();
       final newId = match.isNotEmpty ? match.first.id : null;
       if (newId != _pendingVisitId && mounted) {
@@ -214,19 +270,20 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     }
   }
 
-  Future<void> _loadMessages({bool silent = false}) async {
-    if (!silent) setState(() => _isLoading = true);
+  Future<bool> _loadMessages({bool silent = false}) async {
+    if (!silent && mounted) setState(() => _isLoading = true);
+
+    final dio = ref.read(dioProvider);
+    final convId = widget.conversation.id;
 
     try {
-      final dio = ref.read(dioProvider);
-      final convId = widget.conversation.id;
       final response = await dio.get(
         '/idjowle/conversations/$convId/messages',
         queryParameters: {'limit': 50, 'offset': 0},
       );
       final data = response.data;
       final rawList = (data is Map ? data['messages'] : null) as List?;
-      if (rawList == null) return;
+      if (rawList == null) return true;
 
       final loaded = rawList.map((m) {
         final map = m as Map<String, dynamic>;
@@ -238,15 +295,18 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           senderName: map['sender_name']?.toString() ?? '',
           content: map['content']?.toString() ?? '',
           messageType: map['type']?.toString() ?? 'text',
+          mediaUrl: map['media_url']?.toString(),
           createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
           isRead: map['is_read'] == true,
         );
       }).toList().reversed.toList();
 
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() => _messages = loaded);
       if (!silent) _scrollToBottom();
-    } catch (_) {
+      return true;
+    } catch (e) {
+      _logger.w('Erreur chargement messages: $e');
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -255,6 +315,7 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           ),
         );
       }
+      return false;
     } finally {
       if (!silent && mounted) setState(() => _isLoading = false);
     }
@@ -319,6 +380,104 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  /// Supprimer un message (swipe gauche)
+  Future<void> _deleteMessage(SwaMessage message) async {
+    if (message.id.startsWith('tmp_')) {
+      setState(() => _messages.removeWhere((m) => m.id == message.id));
+      return;
+    }
+
+    try {
+      final dio = ref.read(dioProvider);
+      await dio.delete('/idjowle/conversations/${widget.conversation.id}/messages/${message.id}');
+      if (mounted) {
+        setState(() => _messages.removeWhere((m) => m.id == message.id));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message supprimé')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur suppression: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Modifier un message texte (swipe droite)
+  Future<void> _editMessage(SwaMessage message) async {
+    if (message.messageType != 'text') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seuls les messages texte peuvent être modifiés')),
+      );
+      return;
+    }
+
+    final controller = TextEditingController(text: message.content);
+    final newContent = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Modifier le message'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'Nouveau message'),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Modifier'),
+          ),
+        ],
+      ),
+    );
+
+    if (newContent == null || newContent.isEmpty || newContent == message.content) return;
+
+    if (message.id.startsWith('tmp_')) {
+      setState(() {
+        final index = _messages.indexWhere((m) => m.id == message.id);
+        if (index >= 0) {
+          _messages[index] = _messages[index].copyWith(content: newContent);
+        }
+      });
+      return;
+    }
+
+    try {
+      final dio = ref.read(dioProvider);
+      final response = await dio.patch(
+        '/idjowle/conversations/${widget.conversation.id}/messages/${message.id}',
+        data: {'content': newContent},
+      );
+      final updated = response.data['message'] as Map<String, dynamic>?;
+      if (mounted && updated != null) {
+        setState(() {
+          final index = _messages.indexWhere((m) => m.id == message.id);
+          if (index >= 0) {
+            _messages[index] = _messages[index].copyWith(
+              content: updated['content']?.toString() ?? newContent,
+            );
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur modification: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
     }
   }
 
@@ -436,6 +595,149 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     // Pour audio sur web, file peut être null (on envoie juste le nom comme content)
     if (file == null && type != 'audio') return;
 
+    Uint8List? bytes;
+    if (file != null) {
+      bytes = await file.readAsBytes();
+    }
+    await _sendMediaBytes(type, bytes, content);
+  }
+
+  /// Vérifier si l'image d'article est déjà présente dans les messages
+  bool _hasItemImageMessage(String imageUrl) {
+    return _messages.any((m) =>
+        m.messageType == 'image' &&
+        m.mediaUrl != null &&
+        (m.mediaUrl == imageUrl || m.mediaUrl!.endsWith(imageUrl)));
+  }
+
+  /// Envoyer l'image de la propriété comme premier message
+  Future<void> _sendPropertyImage() async {
+    final imageUrl = widget.conversation.propertyImage;
+    if (imageUrl == null || imageUrl.isEmpty || _isSendingPropertyImage) return;
+
+    setState(() => _isSendingPropertyImage = true);
+    try {
+      await _sendMessageWithMediaUrl(
+        type: 'image',
+        mediaUrl: imageUrl,
+        content: widget.conversation.propertyTitle ?? 'Propriété',
+      );
+    } catch (e) {
+      _logger.w('Erreur envoi image propriété: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur envoi image propriété: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSendingPropertyImage = false);
+    }
+  }
+
+  /// Envoyer l'image d'article market comme premier message
+  Future<void> _sendMarketItemImage() async {
+    final imageUrl = widget.conversation.marketItemImage;
+    if (imageUrl == null || imageUrl.isEmpty || _isSendingPropertyImage) return;
+
+    setState(() => _isSendingPropertyImage = true);
+    try {
+      await _sendMessageWithMediaUrl(
+        type: 'image',
+        mediaUrl: imageUrl,
+        content: widget.conversation.marketItemTitle ?? 'Article',
+      );
+    } catch (e) {
+      _logger.w('Erreur envoi image article: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur envoi image article: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSendingPropertyImage = false);
+    }
+  }
+
+  /// Envoyer un message en référençant une URL media existante
+  Future<void> _sendMessageWithMediaUrl({
+    required String type,
+    required String mediaUrl,
+    String? content,
+  }) async {
+    setState(() => _isSending = true);
+
+    final optimisticId = 'tmp_${DateTime.now().millisecondsSinceEpoch}';
+    final dio = ref.read(dioProvider);
+
+    final optimistic = SwaMessage(
+      id: optimisticId,
+      conversationId: widget.conversation.id,
+      senderId: _myUserId ?? 'me',
+      senderName: 'Vous',
+      content: content ?? '',
+      messageType: type,
+      mediaUrl: mediaUrl,
+      createdAt: DateTime.now().toIso8601String(),
+      isRead: false,
+    );
+    setState(() => _messages.add(optimistic));
+    _scrollToBottom();
+
+    try {
+      final response = await dio.post(
+        '/idjowle/conversations/${widget.conversation.id}/messages',
+        data: {
+          'content': content ?? '',
+          'type': type,
+          'media_url': mediaUrl,
+        },
+      );
+
+      final sent = response.data['message'] as Map<String, dynamic>?;
+      if (sent != null && mounted) {
+        final ts = sent['timestamp'] ?? sent['created_at'] ?? DateTime.now().toIso8601String();
+        final real = SwaMessage(
+          id: sent['id']?.toString() ?? sent['_id']?.toString() ?? optimisticId,
+          conversationId: widget.conversation.id,
+          senderId: sent['sender_id']?.toString() ?? _myUserId ?? 'me',
+          senderName: 'Vous',
+          content: sent['content']?.toString() ?? content ?? '',
+          messageType: sent['type']?.toString() ?? type,
+          mediaUrl: sent['media_url']?.toString() ?? mediaUrl,
+          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
+          isRead: false,
+        );
+        setState(() {
+          _messages.removeWhere((m) => m.id == optimisticId);
+          _messages.add(real);
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _messages.removeWhere((m) => m.id == optimisticId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur envoi image: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  /// Envoyer un média à partir de bytes (upload + message)
+  Future<void> _sendMediaBytes(String type, Uint8List? bytes, String? content) async {
+    if (bytes == null && type != 'audio') return;
+
     setState(() => _isSending = true);
 
     final optimisticId = 'tmp_${DateTime.now().millisecondsSinceEpoch}';
@@ -455,29 +757,34 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     setState(() => _messages.add(optimistic));
     _scrollToBottom();
 
+    String? mediaUrl;
+
     try {
-      String? mediaUrl;
-      
       // 1. Upload du fichier (si présent)
-      if (file != null) {
-        final bytes = await file.readAsBytes();
+      if (bytes != null) {
         final filename = content ?? 'media_${DateTime.now().millisecondsSinceEpoch}';
-        final ext = type == 'image' ? 'jpg' : 'mp4';
-        
+        final ext = _extensionFromFilename(filename, type);
+
         final formData = FormData.fromMap({
           'file': MultipartFile.fromBytes(
             bytes,
             filename: '$filename.$ext',
-            contentType: type == 'image' 
-              ? DioMediaType('image', 'jpeg')
-              : DioMediaType('video', 'mp4'),
+            contentType: _mediaTypeFor(type, ext),
           ),
         });
 
         final uploadRes = await dio.post('/swa/upload', data: formData);
         mediaUrl = uploadRes.data['media_url'] as String?;
-        
+
         if (mediaUrl == null) throw Exception('Upload échoué');
+
+        // Mettre à jour le message optimiste avec l'URL uploadée
+        setState(() {
+          final index = _messages.indexWhere((m) => m.id == optimisticId);
+          if (index >= 0) {
+            _messages[index] = _messages[index].copyWith(mediaUrl: mediaUrl);
+          }
+        });
       }
 
       // 2. Envoi du message avec l'URL (ou sans pour audio web)
@@ -603,51 +910,91 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   }
 
   Widget _buildConversationHeader() {
-    if (widget.conversation.type == 'swa_property') {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: SwaTheme.primaryColor.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: SwaTheme.primaryColor.withOpacity(0.3),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.home_outlined,
-              color: SwaTheme.primaryColor,
-              size: 20,
+    final isProperty = widget.conversation.type == 'swa_property';
+    final isMarket = widget.conversation.type == 'swa_market';
+    if ((isProperty || isMarket) && _showPropertyHeader) {
+      final imageUrl = isMarket
+          ? widget.conversation.marketItemImage
+          : widget.conversation.propertyImage;
+      final title = isMarket
+          ? widget.conversation.marketItemTitle
+          : widget.conversation.propertyTitle;
+      final price = isMarket
+          ? widget.conversation.marketItemPrice
+          : widget.conversation.propertyPrice;
+      final fallbackIcon = isMarket ? Icons.storefront_outlined : Icons.home_outlined;
+      return GestureDetector(
+        onTap: () {
+          if (isProperty && widget.conversation.propertyId != null) {
+            context.push('/property/${widget.conversation.propertyId}');
+          } else if (isMarket) {
+            context.push('/market');
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: SwaTheme.primaryColor.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: SwaTheme.primaryColor.withOpacity(0.3),
             ),
-            const SizedBox(width: 8),
+          ),
+          child: Row(
+          children: [
+            if (imageUrl != null && imageUrl.isNotEmpty)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  SwaAppConfig.mediaUrl(imageUrl),
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 56,
+                    height: 56,
+                    color: SwaTheme.backgroundColor,
+                    child: Icon(fallbackIcon, color: SwaTheme.primaryColor),
+                  ),
+                ),
+              ),
+            if (imageUrl != null && imageUrl.isNotEmpty) const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Propriété: ${widget.conversation.propertyTitle ?? 'Non spécifiée'}',
+                    title ?? (isMarket ? 'Article' : 'Propriété'),
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: SwaTheme.primaryColor,
                     ),
                   ),
-                  if (widget.conversation.propertyId != null)
+                  if (price != null)
                     Text(
-                      'ID: ${widget.conversation.propertyId}',
+                      price,
                       style: TextStyle(
                         fontSize: 12,
+                        fontWeight: FontWeight.w500,
                         color: SwaTheme.textSecondaryColor,
                       ),
                     ),
                 ],
               ),
             ),
+            IconButton(
+              onPressed: () => setState(() => _showPropertyHeader = false),
+              icon: Icon(Icons.close, color: SwaTheme.textSecondaryColor, size: 18),
+              tooltip: 'Masquer',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            ),
           ],
         ),
-      );
-    }
+      ),
+    );
+  }
 
     if (widget.conversation.type == 'swa_visit') {
       return Container(
@@ -767,7 +1114,7 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           final isFromMe = _myUserId != null && message.senderId == _myUserId;
           final reactions = _messageReactions[message.id] ?? [];
 
-          return Column(
+          Widget messageWidget = Column(
             crossAxisAlignment: isFromMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
               GestureDetector(
@@ -775,6 +1122,7 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
                 child: MessageBubble(
                   message: message,
                   isFromMe: isFromMe,
+                  conversation: widget.conversation,
                 ),
               ),
               if (reactions.isNotEmpty)
@@ -785,6 +1133,36 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
                 ),
             ],
           );
+
+          if (isFromMe) {
+            messageWidget = Dismissible(
+              key: ValueKey('msg_${message.id}'),
+              direction: DismissDirection.horizontal,
+              confirmDismiss: (direction) async {
+                if (direction == DismissDirection.endToStart) {
+                  await _deleteMessage(message);
+                } else if (direction == DismissDirection.startToEnd) {
+                  await _editMessage(message);
+                }
+                return false;
+              },
+              background: Container(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 20),
+                color: SwaTheme.primaryColor,
+                child: const Icon(Icons.edit, color: Colors.white),
+              ),
+              secondaryBackground: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 20),
+                color: SwaTheme.errorColor,
+                child: const Icon(Icons.delete, color: Colors.white),
+              ),
+              child: messageWidget,
+            );
+          }
+
+          return messageWidget;
         }
 
         return const SizedBox.shrink();

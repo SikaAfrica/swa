@@ -29,6 +29,7 @@ class SwaTheme {
   
   // === ALIAS POUR COMPATIBILITÉ ===
   static Color get errorColor => error;
+  static Color get warningColor => warning;
   static Color get textColor => textPrimary;
   static Color get surfaceColor => surface;
   static Color get primaryColor => primary;
