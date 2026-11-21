@@ -1,6 +1,7 @@
 // Page de liste des propriétés SWA
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
 import '../../../core/services/swa_api_service.dart';
@@ -166,28 +167,30 @@ class _PropertiesListPageState extends ConsumerState<PropertiesListPage> {
 
           // Liste des propriétés
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _isSearching
-                    ? const Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(width: 16),
-                            Text('Recherche en cours...'),
-                          ],
-                        ),
-                      )
-                    : _properties.isEmpty
-                        ? _buildEmptyState()
-                        : SwaPropertyGrid(
-                            properties: _properties,
-                            onPropertyTap: (property) {
-                              // TODO: Naviguer vers les détails
-                              print('Property tapped: ${property.title}');
-                            },
+            child: RefreshIndicator(
+              onRefresh: _loadProperties,
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _isSearching
+                      ? const Center(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              CircularProgressIndicator(),
+                              SizedBox(width: 16),
+                              Text('Recherche en cours...'),
+                            ],
                           ),
+                        )
+                      : _properties.isEmpty
+                          ? _buildEmptyState()
+                          : SwaPropertyGrid(
+                              properties: _properties,
+                              onPropertyTap: (property) {
+                                context.go('/property/${property.id}');
+                              },
+                            ),
+            ),
           ),
         ],
       ),

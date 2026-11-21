@@ -21,6 +21,7 @@ class _SwaSpaceLayoutState extends ConsumerState<SwaSpaceLayout> {
   bool _showSideMenu = false;
   bool _showNotifications = false;
   int _unreadCount = 2; // Exemple de notifications non lues
+  bool _showSikaPrimeNotification = true;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +108,12 @@ class _SwaSpaceLayoutState extends ConsumerState<SwaSpaceLayout> {
     });
   }
 
+  void _dismissSikaPrimeNotification() {
+    setState(() {
+      _showSikaPrimeNotification = false;
+    });
+  }
+
   Widget _buildSideMenu() {
     return Column(
       children: [
@@ -138,6 +145,75 @@ class _SwaSpaceLayoutState extends ConsumerState<SwaSpaceLayout> {
             ],
           ),
         ),
+        
+        // Notification SIKA PRIME dismissible
+        if (_showSikaPrimeNotification)
+          Container(
+            margin: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.blue.withValues(alpha: 0.1),
+                  Colors.blue.withValues(alpha: 0.05),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.3), width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.workspace_premium, color: Colors.blue, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'SIKA PRIME',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Colors.blue,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _dismissSikaPrimeNotification,
+                      child: Icon(Icons.close, size: 18, color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Abonnement premium pour tout l\'écosystème SIKA',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey[700],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      // TODO: Naviguer vers la page SIKA PRIME
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    child: const Text('Découvrir', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(16),

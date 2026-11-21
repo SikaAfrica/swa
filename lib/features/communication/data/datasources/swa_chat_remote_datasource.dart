@@ -158,6 +158,24 @@ class SwaChatRemoteDataSource {
     }
   }
 
+  /// Récupérer une conversation par son ID
+  Future<Map<String, dynamic>> getConversation(String conversationId) async {
+    try {
+      final response = await _apiService.get(
+        '/swa/conversations/$conversationId',
+      );
+      
+      if (response.statusCode == 200) {
+        return response.data;
+      } else {
+        throw Exception('Erreur récupération conversation: ${response.statusCode}');
+      }
+    } catch (e) {
+      _logger.e('Erreur API getConversation: $e');
+      rethrow;
+    }
+  }
+
   /// Marquer une conversation comme lue
   Future<void> markConversationAsRead(String conversationId) async {
     try {

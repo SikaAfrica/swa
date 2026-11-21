@@ -57,4 +57,60 @@ class HomePage extends ConsumerWidget {
     );
   }
 
+  Widget _buildSikaPrimeSection(BuildContext context, Color appColor) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            appColor.withValues(alpha: 0.1),
+            appColor.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: appColor.withValues(alpha: 0.3), width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.workspace_premium, color: appColor, size: 24),
+              const SizedBox(width: 8),
+              Text(
+                'SIKA PRIME',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: appColor,
+                ) ?? TextStyle(fontWeight: FontWeight.w800, color: appColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Un abonnement premium pour tout l\'écosystème SIKA AFRICA: SWA, LOTO, ATTA, et plus encore.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ) ?? TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              // TODO: Naviguer vers la page SIKA PRIME
+            },
+            icon: const Icon(Icons.arrow_forward, size: 18),
+            label: const Text('Découvrir SIKA PRIME'),
+            style: FilledButton.styleFrom(
+              backgroundColor: appColor,
+              minimumSize: const Size(double.infinity, 44),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
 }

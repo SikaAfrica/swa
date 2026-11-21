@@ -8,11 +8,14 @@ import 'swa_bottom_navigation.dart';
 import '../config/swa_environment.dart';
 import '../models/swa_models.dart';
 import '../providers/swa_providers.dart';
+import '../providers/theme_provider.dart';
 import '../../features/notifications/pages/notifications_page.dart';
 import '../../features/market/pages/market_page.dart';
 import '../../features/visits/pages/visits_page.dart';
 import '../../features/properties/pages/add_property_page.dart';
 import '../providers/swa_access_provider.dart';
+import '../../features/cargo/presentation/widgets/cargo_transport_form.dart';
+import '../../features/cargo/presentation/providers/swa_cargo_provider.dart';
 
 /// Widget de navigation scrollable pour SWA
 class SwaScrollableNavigation extends ConsumerStatefulWidget {
@@ -99,12 +102,24 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
     _searchFocus.unfocus();
   }
 
+  bool get _isOnCargoPage {
+    final location = GoRouterState.of(context).uri.path;
+    return location.startsWith('/cargo');
+  }
+
   void _handlePublish() {
     final isAuth = ref.read(authStateProvider).isAuthenticated;
     if (!isAuth) {
       context.push('/login');
       return;
     }
+
+    // Si on est sur la page cargo, ouvrir le formulaire transport directement
+    if (_isOnCargoPage) {
+      _showCargoTransportForm();
+      return;
+    }
+
     final accessAsync = ref.read(swaAccessProvider);
     accessAsync.when(
       data: (access) {
@@ -141,6 +156,53 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
         });
       },
       error: (_, __) => _showAccessDenied(),
+    );
+  }
+
+  void _showCargoTransportForm() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: SwaTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => CargoTransportForm(
+        onSubmit: ({
+          required String pickupAddress,
+          required String deliveryAddress,
+          required String cargoType,
+          required String description,
+          double weight = 0.0,
+          double volume = 0.0,
+          String priority = 'normal',
+          String? specialInstructions,
+          double estimatedValue = 0.0,
+        }) async {
+          final createParams = {
+            'pickup_address': pickupAddress,
+            'delivery_address': deliveryAddress,
+            'cargo_type': cargoType,
+            'description': description,
+            'weight': weight,
+            'volume': volume,
+            'priority': priority,
+            if (specialInstructions != null) 'special_instructions': specialInstructions,
+            'estimated_value': estimatedValue,
+          };
+          await ref.read(createCargoTransportProvider(createParams).future);
+          if (mounted) {
+            Navigator.of(context).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('Transport créé avec succès !'),
+                backgroundColor: SwaTheme.success,
+              ),
+            );
+            ref.invalidate(activeCargoTransportsProvider);
+          }
+        },
+      ),
     );
   }
 
@@ -564,6 +626,30 @@ class _SwaScrollableNavigationState extends ConsumerState<SwaScrollableNavigatio
                 ),
               ),
               // Déconnexion — épinglé en bas
+              const Divider(height: 1),
+              // Switch mode sombre/clair
+              Consumer(
+                builder: (context, ref, _) {
+                  final isDark = ref.watch(isDarkModeProvider);
+                  return SwitchListTile(
+                    dense: true,
+                    secondary: Icon(
+                      isDark ? Icons.dark_mode : Icons.light_mode,
+                      size: 20,
+                      color: SwaTheme.primary,
+                    ),
+                    title: Text(
+                      isDark ? 'Mode sombre' : 'Mode clair',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    value: isDark,
+                    onChanged: (value) {
+                      final notifier = ref.read(themeProvider.notifier);
+                      notifier.toggleTheme();
+                    },
+                  );
+                },
+              ),
               const Divider(height: 1),
               if (!_logoutConfirm)
                 ListTile(

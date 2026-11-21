@@ -34,6 +34,10 @@ enum PropertyStatus {
   available,
   @JsonValue('unavailable')
   unavailable,
+  @JsonValue('under_contract')
+  underContract,
+  @JsonValue('reserved')
+  reserved,
 }
 
 enum PropertyTransaction {
@@ -76,16 +80,34 @@ class Property {
   final String? agentName;
   @JsonKey(name: 'owner_id')
   final String ownerId;
-  @JsonKey(name: 'created_at')
-  final DateTime? createdAt;
-  @JsonKey(name: 'updated_at')
-  final DateTime? updatedAt;
+  @JsonKey(name: 'owner_type')
+  final String ownerType;
+  @JsonKey(name: 'partner_id')
+  final String? partnerId;
+  @JsonKey(name: 'is_sika_property')
+  final bool isSikaProperty;
+  @JsonKey(name: 'is_partner_property')
+  final bool isPartnerProperty;
+  @JsonKey(name: 'sika_badge')
+  final String? sikaBadge;
+  @JsonKey(name: 'partner_badge')
+  final String? partnerBadge;
+  // Analytics et engagement
   @JsonKey(name: 'view_count')
   final int viewCount;
   @JsonKey(name: 'favorite_count')
   final int favoriteCount;
   @JsonKey(name: 'contact_count')
   final int contactCount;
+  // Live
+  @JsonKey(name: 'is_live')
+  final bool isLive;
+  @JsonKey(name: 'live_visit_id')
+  final String? liveVisitId;
+  @JsonKey(name: 'created_at')
+  final DateTime? createdAt;
+  @JsonKey(name: 'updated_at')
+  final DateTime? updatedAt;
 
   const Property({
     required this.id,
@@ -110,11 +132,19 @@ class Property {
     this.agentId,
     this.agentName,
     required this.ownerId,
-    this.createdAt,
-    this.updatedAt,
+    this.ownerType = 'user',
+    this.partnerId,
+    this.isSikaProperty = false,
+    this.isPartnerProperty = false,
+    this.sikaBadge,
+    this.partnerBadge,
     this.viewCount = 0,
     this.favoriteCount = 0,
     this.contactCount = 0,
+    this.isLive = false,
+    this.liveVisitId,
+    this.createdAt,
+    this.updatedAt,
   });
 
   factory Property.fromJson(Map<String, dynamic> json) => _$PropertyFromJson(json);
@@ -141,6 +171,8 @@ class Property {
       case PropertyStatus.pending: return 'En attente';
       case PropertyStatus.available: return 'Disponible';
       case PropertyStatus.unavailable: return 'Indisponible';
+      case PropertyStatus.underContract: return 'Sous contrat';
+      case PropertyStatus.reserved: return 'Réservée';
     }
   }
 
@@ -369,6 +401,10 @@ class Agent {
   final bool isOnline;
   @JsonKey(name: 'last_seen')
   final DateTime? lastSeen;
+  @JsonKey(name: 'review_count')
+  final int reviewCount;
+  @JsonKey(name: 'properties_count')
+  final int propertiesCount;
   @JsonKey(name: 'created_at')
   final DateTime? createdAt;
   @JsonKey(name: 'updated_at')
@@ -387,6 +423,8 @@ class Agent {
     this.totalProperties = 0,
     this.isOnline = false,
     this.lastSeen,
+    this.reviewCount = 0,
+    this.propertiesCount = 0,
     this.createdAt,
     this.updatedAt,
   });

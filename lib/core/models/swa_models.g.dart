@@ -44,6 +44,8 @@ Property _$PropertyFromJson(Map<String, dynamic> json) => Property(
       viewCount: (json['view_count'] as num?)?.toInt() ?? 0,
       favoriteCount: (json['favorite_count'] as num?)?.toInt() ?? 0,
       contactCount: (json['contact_count'] as num?)?.toInt() ?? 0,
+      isLive: json['is_live'] as bool? ?? false,
+      liveVisitId: json['live_visit_id'] as String?,
     );
 
 Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
@@ -74,6 +76,8 @@ Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
       'view_count': instance.viewCount,
       'favorite_count': instance.favoriteCount,
       'contact_count': instance.contactCount,
+      'is_live': instance.isLive,
+      'live_visit_id': instance.liveVisitId,
     };
 
 const _$PropertyTypeEnumMap = {

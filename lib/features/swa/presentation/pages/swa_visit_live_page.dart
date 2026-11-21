@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/providers/swa_idjowle_provider.dart';
+import '../../../../core/providers/auth_provider.dart';
 import '../../../../core/services/swa_idjowle_service.dart';
 import '../../../swa/data/models/property_model.dart';
 import '../widgets/property_info_card.dart';
 import '../widgets/visit_controls_widget.dart';
+import '../widgets/idjowle_call_interface.dart';
 
 class SwaVisitLivePage extends ConsumerStatefulWidget {
   final String propertyId;
@@ -32,6 +34,8 @@ class _SwaVisitLivePageState extends ConsumerState<SwaVisitLivePage> {
   SwaVisitSession? _currentVisit;
   bool _isLoading = false;
   bool _isStartingVisit = false;
+  bool _videoEnabled = true;
+  bool _audioEnabled = true;
 
   @override
   Widget build(BuildContext context) {
@@ -384,8 +388,12 @@ class _SwaVisitLivePageState extends ConsumerState<SwaVisitLivePage> {
     setState(() => _isStartingVisit = true);
 
     try {
-      // TODO: Récupérer l'ID utilisateur depuis le provider d'auth
-      final currentUserId = 'current_user_id'; // Placeholder
+      final authState = ref.read(authStateProvider);
+      final currentUserId = authState.user?.id;
+      
+      if (currentUserId == null) {
+        throw Exception('Utilisateur non authentifié');
+      }
       
       final visitSession = await swaIdjowleService.startPropertyVisit(
         propertyId: widget.propertyId,
@@ -426,8 +434,12 @@ class _SwaVisitLivePageState extends ConsumerState<SwaVisitLivePage> {
     if (_currentVisit == null) return;
 
     try {
-      // TODO: Récupérer l'ID utilisateur depuis le provider d'auth
-      final currentUserId = 'current_user_id'; // Placeholder
+      final authState = ref.read(authStateProvider);
+      final currentUserId = authState.user?.id;
+      
+      if (currentUserId == null) {
+        throw Exception('Utilisateur non authentifié');
+      }
       
       await swaIdjowleService.endPropertyVisit(
         callId: _currentVisit!.callId,
@@ -457,18 +469,58 @@ class _SwaVisitLivePageState extends ConsumerState<SwaVisitLivePage> {
     }
   }
 
-  void _toggleVideo() {
-    // TODO: Implémenter le toggle vidéo via IDJOWLÊ
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Toggle vidéo (à implémenter)')),
-    );
+  void _toggleVideo() async {
+    if (_currentVisit == null) return;
+
+    final authState = ref.read(authStateProvider);
+    final currentUserId = authState.user?.id;
+    
+    if (currentUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Utilisateur non authentifié'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    try {
+      final swaIdjowleService = ref.read(swaIdjowleServiceProvider);
+      setState(() => _videoEnabled = !_videoEnabled);
+      await swaIdjowleService.toggleVideo(_currentVisit!.callId, currentUserId, _videoEnabled);
+    } catch (e) {
+      setState(() => _videoEnabled = !_videoEnabled);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur toggle vidéo: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
-  void _toggleAudio() {
-    // TODO: Implémenter le toggle audio via IDJOWLÊ
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Toggle audio (à implémenter)')),
-    );
+  void _toggleAudio() async {
+    if (_currentVisit == null) return;
+
+    final authState = ref.read(authStateProvider);
+    final currentUserId = authState.user?.id;
+    
+    if (currentUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Utilisateur non authentifié'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    try {
+      final swaIdjowleService = ref.read(swaIdjowleServiceProvider);
+      setState(() => _audioEnabled = !_audioEnabled);
+      await swaIdjowleService.toggleAudio(_currentVisit!.callId, currentUserId, _audioEnabled);
+    } catch (e) {
+      setState(() => _audioEnabled = !_audioEnabled);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur toggle audio: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   void _joinVisit(BuildContext context, SwaVisitSession visit) {
@@ -506,36 +558,86 @@ class _SwaVisitLivePageState extends ConsumerState<SwaVisitLivePage> {
     );
   }
 
-  void _showVisitHistory(BuildContext context) {
-    // TODO: Implémenter l'historique des visites
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Historique (à implémenter)')),
-    );
-  }
+  void _showVisitHistory(BuildContext context) async {
+    final authState = ref.read(authStateProvider);
+    final currentUserId = authState.user?.id;
+    
+    if (currentUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Utilisateur non authentifié'), backgroundColor: Colors.red),
+      );
+      return;
+    }
 
-  Widget _buildIdjowleCallInterface(SwaVisitSession visit) {
-    // TODO: Intégrer l'interface IDJOWLÊ existante
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Visite ${visit.visitCode}'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.video_call, size: 64),
-            const SizedBox(height: 16),
-            Text('Interface IDJOWLÊ'),
-            Text('Call ID: ${visit.callId}'),
-            const SizedBox(height: 16),
-            ElevatedButton(
+    try {
+      final swaIdjowleService = ref.read(swaIdjowleServiceProvider);
+      final history = await swaIdjowleService.getVisitHistory(currentUserId);
+      
+      if (!mounted) return;
+      
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Historique des visites'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 400,
+            child: history.isEmpty
+                ? const Center(child: Text('Aucune visite dans l\'historique'))
+                : ListView.builder(
+                    itemCount: history.length,
+                    itemBuilder: (context, index) {
+                      final visit = history[index];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: _getStatusColor(visit.status),
+                          child: Icon(
+                            _getStatusIcon(visit.status),
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text('Visite ${visit.visitCode}'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Démarrée: ${_formatDateTime(visit.startedAt)}'),
+                            if (visit.endedAt != null)
+                              Text('Terminée: ${_formatDateTime(visit.endedAt!)}'),
+                            if (visit.property != null)
+                              Text(visit.property!.title),
+                          ],
+                        ),
+                        trailing: Text(visit.status.name),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Retour'),
+              child: const Text('Fermer'),
             ),
           ],
         ),
-      ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur chargement historique: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Widget _buildIdjowleCallInterface(SwaVisitSession visit) {
+    return IdjowleCallInterface(
+      visitSession: visit,
+      property: widget.property,
+      onEndCall: () {
+        Navigator.pop(context);
+        setState(() => _currentVisit = null);
+      },
     );
   }
 

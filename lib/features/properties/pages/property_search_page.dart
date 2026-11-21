@@ -8,6 +8,7 @@ import '../../../core/providers/swa_providers.dart';
 import '../widgets/swa_property_filters.dart';
 import '../widgets/swa_property_grid.dart';
 import '../widgets/swa_search_bar.dart';
+import '../widgets/property_filters_modal.dart';
 import '../../../../core/widgets/swa_app_bar.dart';
 
 
@@ -21,6 +22,7 @@ class PropertySearchPage extends ConsumerStatefulWidget {
 
 class _PropertySearchPageState extends ConsumerState<PropertySearchPage> {
   bool _showFilters = false;
+  Map<String, dynamic> _currentFilters = {};
 
   @override
   void initState() {
@@ -43,6 +45,26 @@ class _PropertySearchPageState extends ConsumerState<PropertySearchPage> {
     setState(() => _showFilters = false);
   }
 
+  void _openFilters() {
+    showPropertyFiltersModal(
+      context,
+      _currentFilters,
+      (filters) {
+        setState(() => _currentFilters = filters);
+        // Convertir les filtres en PropertySearchParams
+        final params = PropertySearchParams(
+          query: ref.read(swaSearchParamsProvider).query,
+          minPrice: filters['minPrice'],
+          maxPrice: filters['maxPrice'],
+          minBedrooms: filters['minBedrooms'],
+          maxBedrooms: filters['maxBedrooms'],
+          city: filters['location'],
+        );
+        _applyFilters(params);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final params = ref.watch(swaSearchParamsProvider);
@@ -53,6 +75,18 @@ class _PropertySearchPageState extends ConsumerState<PropertySearchPage> {
       appBar: SwaAppBar(),
       body: Column(
         children: [
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SwaSearchBar(
+              hintText: 'Rechercher une propriété...',
+              onSearch: (query) {
+                ref.read(swaSearchParamsProvider.notifier).state =
+                    PropertySearchParams(query: query);
+              },
+              onFilter: _openFilters,
+            ),
+          ),
           Expanded(
             child: propertiesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),

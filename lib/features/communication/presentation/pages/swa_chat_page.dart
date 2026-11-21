@@ -268,6 +268,8 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   Future<bool> _loadMessages({bool silent = false}) async {
     if (!silent && mounted) setState(() => _isLoading = true);
 
+    if (!mounted) return false;
+
     final dio = ref.read(dioProvider);
     final convId = widget.conversation.id;
 

@@ -109,12 +109,14 @@ class SwaAdvancedSearchBar extends StatefulWidget {
   final Function(String) onSearch;
   final VoidCallback onFilterTap;
   final String? initialQuery;
+  final Function(String)? onQuickFilterTap;
 
   const SwaAdvancedSearchBar({
     super.key,
     required this.onSearch,
     required this.onFilterTap,
     this.initialQuery,
+    this.onQuickFilterTap,
   });
 
   @override
@@ -247,7 +249,7 @@ class _SwaAdvancedSearchBarState extends State<SwaAdvancedSearchBar> {
   Widget _buildQuickFilter(String label, IconData icon) {
     return GestureDetector(
       onTap: () {
-        // TODO: Appliquer le filtre
+        widget.onQuickFilterTap?.call(label);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

@@ -18,6 +18,7 @@ dependencies:
   lottie: ^3.1.2
   shimmer: ^3.0.0
   cached_network_image: ^3.4.0
+  video_player: ^2.8.0
   
   # State Management
   flutter_riverpod: ^2.6.1
@@ -32,8 +33,18 @@ dependencies:
   # Local Storage
   shared_preferences: ^2.3.2
   flutter_secure_storage: ^9.2.2
-  hive: ^2.2.3
-  hive_flutter: ^1.1.0
+  sqflite: ^2.3.3+2
+  path: ^1.9.0
+  path_provider: ^2.1.1
+  connectivity_plus: ^5.0.2
+  
+  # SIKA unified storage - NOT YET IMPLEMENTED
+  # sika_storage:
+  #   path: ../../sika_storage
+  
+  # SIKA unified API client - NOT YET IMPLEMENTED
+  # sika_api_client:
+  #   path: ../../sika_api_client
   
   # Location & Maps
   geolocator: ^10.1.0
@@ -52,6 +63,7 @@ dependencies:
   latlong2: ^0.9.1
   web_socket_channel: ^2.4.5
   logger: ^2.0.2
+  share_plus: ^7.2.1
   
   # Firebase - Notifications Push
   firebase_core: ^2.24.2
@@ -69,7 +81,6 @@ dev_dependencies:
   retrofit_generator: ^8.1.0
   json_serializable: ^6.8.0
   riverpod_generator: ^2.3.11
-  hive_generator: ^2.0.1
   flutter_launcher_icons: ^0.14.4
   
   # Linting

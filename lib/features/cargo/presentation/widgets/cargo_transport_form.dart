@@ -14,17 +14,19 @@ class CargoTransportForm extends StatefulWidget {
     String? specialInstructions,
     double estimatedValue,
   }) onSubmit;
+  final int initialTab;
 
   const CargoTransportForm({
     super.key,
     required this.onSubmit,
+    this.initialTab = 0,
   });
 
   @override
   State<CargoTransportForm> createState() => _CargoTransportFormState();
 }
 
-class _CargoTransportFormState extends State<CargoTransportForm> {
+class _CargoTransportFormState extends State<CargoTransportForm> with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _pickupAddressController = TextEditingController();
   final _deliveryAddressController = TextEditingController();
@@ -33,8 +35,9 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
   final _weightController = TextEditingController();
   final _volumeController = TextEditingController();
   final _valueController = TextEditingController();
+  late TabController _formTabController;
   
-  String _selectedCargoType = 'furniture';
+  Set<String> _selectedCargoTypes = {'furniture'};
   String _selectedPriority = 'normal';
   bool _isLoading = false;
 
@@ -50,6 +53,15 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
     {'value': 'other', 'label': 'Autre', 'icon': 'category'},
   ];
 
+  final List<Map<String, String>> _movingTypes = [
+    {'value': 'studio', 'label': 'Studio', 'icon': 'chair'},
+    {'value': 'apartment', 'label': 'Appartement', 'icon': 'apartment'},
+    {'value': 'house', 'label': 'Maison', 'icon': 'house'},
+    {'value': 'office', 'label': 'Bureau', 'icon': 'business'},
+    {'value': 'commercial', 'label': 'Commerce', 'icon': 'store'},
+    {'value': 'other', 'label': 'Autre', 'icon': 'category'},
+  ];
+
   final List<Map<String, String>> _priorityLevels = [
     {'value': 'normal', 'label': 'Normal', 'description': 'Livraison standard'},
     {'value': 'urgent', 'label': 'Urgent', 'description': 'Livraison prioritaire'},
@@ -58,7 +70,26 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _formTabController = TabController(length: 2, vsync: this, initialIndex: widget.initialTab);
+    _formTabController.addListener(() {
+      if (!_formTabController.indexIsChanging) {
+        setState(() {
+          // Reset selected types when switching tabs
+          if (_formTabController.index == 0) {
+            _selectedCargoTypes = {'furniture'};
+          } else {
+            _selectedCargoTypes = {'studio'};
+          }
+        });
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _formTabController.dispose();
     _pickupAddressController.dispose();
     _deliveryAddressController.dispose();
     _descriptionController.dispose();
@@ -69,6 +100,8 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
     super.dispose();
   }
 
+  bool get _isDemenagement => _formTabController.index == 1;
+
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -77,10 +110,13 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
     });
 
     try {
+      final cargoType = _isDemenagement
+          ? 'moving:${_selectedCargoTypes.join(',')}'
+          : _selectedCargoTypes.join(',');
       await widget.onSubmit(
         pickupAddress: _pickupAddressController.text.trim(),
         deliveryAddress: _deliveryAddressController.text.trim(),
-        cargoType: _selectedCargoType,
+        cargoType: cargoType,
         description: _descriptionController.text.trim(),
         weight: double.tryParse(_weightController.text) ?? 0.0,
         volume: double.tryParse(_volumeController.text) ?? 0.0,
@@ -119,9 +155,9 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
         ),
         child: Column(
           children: [
-            // En-tête
+            // En-tête avec onglets
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Column(
                 children: [
                   // Indicateur de drag
@@ -134,26 +170,19 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                     ),
                   ),
                   
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   
-                  // Titre
+                  // Titre + fermer
                   Row(
                     children: [
-                      Icon(
-                        Icons.local_shipping,
-                        color: SwaTheme.primaryColor,
-                        size: 24,
-                      ),
-                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Nouveau transport LOTO Cargo',
+                          'Nouveau transport',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
                             color: SwaTheme.textColor,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       IconButton(
@@ -162,6 +191,51 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                       ),
                     ],
                   ),
+                  
+                  const SizedBox(height: 8),
+                  
+                  // Onglets internes
+                  Container(
+                    decoration: BoxDecoration(
+                      color: SwaTheme.backgroundColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: TabBar(
+                      controller: _formTabController,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        color: SwaTheme.primaryColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: SwaTheme.textSecondaryColor,
+                      dividerHeight: 0,
+                      tabs: const [
+                        Tab(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.local_shipping, size: 18),
+                              SizedBox(width: 6),
+                              Text('Marchandise', style: TextStyle(fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                        Tab(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.moving, size: 18),
+                              SizedBox(width: 6),
+                              Text('Déménagement', style: TextStyle(fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
@@ -176,18 +250,47 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Type de marchandise
-                      Text(
-                        'Type de marchandise',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: SwaTheme.textColor,
-                        ),
+                      // Type de marchandise / déménagement
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _isDemenagement ? 'Type de logement' : 'Type de marchandise',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: SwaTheme.textColor,
+                            ),
+                          ),
+                          if (!_isDemenagement)
+                            GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  if (_selectedCargoTypes.length == _cargoTypes.length) {
+                                    _selectedCargoTypes = {'furniture'};
+                                  } else {
+                                    _selectedCargoTypes = _cargoTypes.map((t) => t['value']!).toSet();
+                                  }
+                                });
+                              },
+                              child: Text(
+                                _selectedCargoTypes.length == _cargoTypes.length
+                                    ? 'Désélectionner tout'
+                                    : 'Tout sélectionner',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: SwaTheme.primaryColor,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Sélectionnez le type de marchandise à transporter',
+                        _isDemenagement
+                            ? 'Sélectionnez le type de logement à déménager'
+                            : 'Sélectionnez un ou plusieurs types',
                         style: TextStyle(
                           fontSize: 14,
                           color: SwaTheme.textSecondaryColor,
@@ -195,7 +298,7 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                       ),
                       const SizedBox(height: 12),
                       
-                      // Grille de types de marchandise
+                      // Grille de types (multi-select pour cargo, single-select pour déménagement)
                       GridView.count(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -203,12 +306,22 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
                         childAspectRatio: 1.2,
-                        children: _cargoTypes.map((type) {
-                          final isSelected = _selectedCargoType == type['value'];
+                        children: (_isDemenagement ? _movingTypes : _cargoTypes).map((type) {
+                          final isSelected = _selectedCargoTypes.contains(type['value']);
                           return InkWell(
                             onTap: () {
                               setState(() {
-                                _selectedCargoType = type['value']!;
+                                if (_isDemenagement) {
+                                  _selectedCargoTypes = {type['value']!};
+                                } else {
+                                  if (isSelected) {
+                                    if (_selectedCargoTypes.length > 1) {
+                                      _selectedCargoTypes.remove(type['value']);
+                                    }
+                                  } else {
+                                    _selectedCargoTypes.add(type['value']!);
+                                  }
+                                }
                               });
                             },
                             borderRadius: BorderRadius.circular(8),
@@ -225,30 +338,46 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                                   width: isSelected ? 2 : 1,
                                 ),
                               ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                              child: Stack(
                                 children: [
-                                  Icon(
-                                    _getCargoTypeIcon(type['icon']!),
-                                    color: isSelected 
-                                        ? SwaTheme.primaryColor
-                                        : SwaTheme.textSecondaryColor,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    type['label']!,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: isSelected 
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                      color: isSelected 
-                                          ? SwaTheme.primaryColor
-                                          : SwaTheme.textColor,
+                                  Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          _getCargoTypeIcon(type['icon']!),
+                                          color: isSelected 
+                                              ? SwaTheme.primaryColor
+                                              : SwaTheme.textSecondaryColor,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          type['label']!,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: isSelected 
+                                                ? FontWeight.w600
+                                                : FontWeight.normal,
+                                            color: isSelected 
+                                                ? SwaTheme.primaryColor
+                                                : SwaTheme.textColor,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
                                     ),
-                                    textAlign: TextAlign.center,
                                   ),
+                                  if (isSelected)
+                                    Positioned(
+                                      top: 4,
+                                      right: 4,
+                                      child: Icon(
+                                        Icons.check_circle,
+                                        color: SwaTheme.primaryColor,
+                                        size: 16,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -260,7 +389,7 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                       
                       // Description
                       Text(
-                        'Description de la marchandise',
+                        _isDemenagement ? 'Description du déménagement' : 'Description de la marchandise',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -271,7 +400,9 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                       TextFormField(
                         controller: _descriptionController,
                         decoration: InputDecoration(
-                          hintText: 'Décrivez la marchandise à transporter...',
+                          hintText: _isDemenagement
+                              ? 'Nombre de pièces, étage, ascenseur...'
+                              : 'Décrivez la marchandise à transporter...',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -546,9 +677,9 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
                                     valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                   ),
                                 )
-                              : const Text(
-                                  'Créer le transport',
-                                  style: TextStyle(
+                              : Text(
+                                  _isDemenagement ? 'Planifier le déménagement' : 'Créer le transport',
+                                  style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -586,6 +717,14 @@ class _CargoTransportFormState extends State<CargoTransportForm> {
         return Icons.palette;
       case 'category':
         return Icons.category;
+      case 'apartment':
+        return Icons.apartment;
+      case 'house':
+        return Icons.house;
+      case 'business':
+        return Icons.business;
+      case 'store':
+        return Icons.store;
       default:
         return Icons.local_shipping;
     }

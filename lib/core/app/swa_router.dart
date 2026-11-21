@@ -55,16 +55,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       final isLogin = path == '/login';
 
+      // Routes publiques accessibles sans authentification
       final publicPaths = <String>{
         '/',
         '/login',
-        '/auth-required',
+        '/property/:id',
+        '/space/:agentId',
       };
 
       final isPublicDynamic = path.startsWith('/property/') || path.startsWith('/space/');
       final isPublic = publicPaths.contains(path) || isPublicDynamic;
 
-      // Routes privées: onglets et pages account
+      // Routes privées: nécessitent une authentification
       final privatePrefixes = <String>[
         '/favorites',
         '/visits',
@@ -72,12 +74,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/add-property',
         '/edit-property',
         '/market/add',
+        '/notifications',
+        '/reports',
+        '/support',
+        '/settings',
+        '/subscription',
+        '/contracts',
+        '/analytics',
+        '/delivery',
+        '/cargo',
+        '/agent-onboarding',
+        '/chat',
       ];
       final isPrivate = privatePrefixes.any((p) => path == p || path.startsWith('$p/'));
 
-      // Si pas connecté => toujours aller sur login (sauf si déjà sur login)
-      if (!isAuthenticated && !isLogin) {
-        return '/login';
+      // Si pas connecté et route privée => rediriger vers login avec next
+      if (!isAuthenticated && isPrivate) {
+        return '/login?next=${Uri.encodeComponent(path)}';
       }
 
       // Empêcher d'aller sur login quand déjà connecté
@@ -181,7 +194,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/chat/:conversationId',
             builder: (context, state) {
               final conversationId = state.pathParameters['conversationId']!;
-              // TODO: Récupérer la conversation depuis le backend
+              // TODO: Récupérer la conversation depuis le backend via SwaChatRepository
               // Pour l'instant, on utilise une conversation fictive
               final conversation = SwaConversation(
                 id: conversationId,

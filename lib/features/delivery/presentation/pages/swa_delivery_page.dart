@@ -39,54 +39,9 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
     });
 
     try {
-      // TODO: Charger les livraisons depuis le repository
-      // final deliveryRepository = ref.read(deliveryRepositoryProvider);
-      // _activeDeliveries = await deliveryRepository.getActiveDeliveries();
-      // _deliveryHistory = await deliveryRepository.getDeliveryHistory();
-      
-      // Données simulées pour le moment
-      _activeDeliveries = [
-        SwaDelivery(
-          id: 'delivery_1',
-          userId: 'user_123',
-          propertyId: 'prop_1',
-          propertyTitle: 'Appartement Cocody',
-          agentId: 'agent_1',
-          agentName: 'Agent Koffi',
-          pickupAddress: 'Abidjan, Plateau',
-          deliveryAddress: 'Abidjan, Cocody',
-          deliveryType: 'documents',
-          status: 'in_transit',
-          createdAt: DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
-          confirmedAt: DateTime.now().subtract(const Duration(hours: 1, minutes: 45)).toIso8601String(),
-          pickedUpAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
-          estimatedCost: 1500.0,
-          currency: 'XOF',
-          priority: 'normal',
-        ),
-      ];
-      
-      _deliveryHistory = [
-        SwaDelivery(
-          id: 'delivery_2',
-          userId: 'user_123',
-          propertyId: 'prop_2',
-          propertyTitle: 'Villa Yopougon',
-          agentId: 'agent_2',
-          agentName: 'Agent Kouame',
-          pickupAddress: 'Abidjan, Zone 4',
-          deliveryAddress: 'Abidjan, Yopougon',
-          deliveryType: 'keys',
-          status: 'delivered',
-          createdAt: DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
-          confirmedAt: DateTime.now().subtract(const Duration(days: 1, hours: 2)).toIso8601String(),
-          pickedUpAt: DateTime.now().subtract(const Duration(days: 1, hours: 1)).toIso8601String(),
-          deliveredAt: DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
-          finalCost: 2000.0,
-          currency: 'XOF',
-          priority: 'normal',
-        ),
-      ];
+      final deliveryRepository = ref.read(deliveryRepositoryProvider);
+      _activeDeliveries = await deliveryRepository.getActiveDeliveries();
+      _deliveryHistory = await deliveryRepository.getDeliveryHistory();
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -253,7 +208,6 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
     String? deliveryInstructions,
   }) async {
     try {
-      // TODO: Créer la livraison via le repository
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Création de la livraison en cours...'),
@@ -261,8 +215,14 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
         ),
       );
 
-      // Simuler la création
-      await Future.delayed(const Duration(seconds: 2));
+      final deliveryRepository = ref.read(deliveryRepositoryProvider);
+      final delivery = await deliveryRepository.createPropertyDelivery(
+        propertyId: '', // TODO: Récupérer l'ID de propriété depuis le contexte
+        pickupAddress: pickupAddress,
+        deliveryAddress: deliveryAddress,
+        deliveryType: deliveryType,
+        deliveryInstructions: deliveryInstructions,
+      );
 
       if (mounted) {
         Navigator.of(context).pop();
@@ -397,13 +357,46 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
 
   Future<void> _trackDelivery(SwaDelivery delivery) async {
     try {
-      // TODO: Implémenter le suivi de livraison
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Suivi de la livraison en cours...'),
           backgroundColor: SwaTheme.primary,
         ),
       );
+
+      final deliveryRepository = ref.read(deliveryRepositoryProvider);
+      final tracking = await deliveryRepository.trackDelivery(delivery.id);
+
+      if (mounted) {
+        // Afficher les détails de tracking dans un modal
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Suivi en temps réel'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Statut: ${tracking.currentStatus}'),
+                const SizedBox(height: 8),
+                if (tracking.remainingTime != null)
+                  Text('Temps restant: ${tracking.displayRemainingTime}'),
+                if (tracking.remainingDistance != null)
+                  Text('Distance restante: ${tracking.displayRemainingDistance}'),
+                const SizedBox(height: 8),
+                if (tracking.lastUpdated != null)
+                  Text('Dernière mise à jour: ${tracking.lastUpdated}'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Fermer'),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -439,7 +432,6 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
       );
 
       if (confirmed == true) {
-        // TODO: Annuler la livraison via le repository
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Annulation de la livraison en cours...'),
@@ -447,8 +439,11 @@ class _SwaDeliveryPageState extends ConsumerState<SwaDeliveryPage> with SingleTi
           ),
         );
 
-        // Simuler l'annulation
-        await Future.delayed(const Duration(seconds: 1));
+        final deliveryRepository = ref.read(deliveryRepositoryProvider);
+        await deliveryRepository.cancelDelivery(
+          deliveryId: delivery.id,
+          reason: 'Annulée par l\'utilisateur',
+        );
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

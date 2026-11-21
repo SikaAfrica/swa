@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/swa_theme.dart';
 import '../widgets/cargo_transport_card.dart';
 import '../widgets/cargo_transport_form.dart';
 import '../../data/models/swa_cargo_model.dart';
 import '../providers/swa_cargo_provider.dart';
+import '../../../communication/data/models/swa_conversation_model.dart';
+import '../../../communication/presentation/pages/swa_chat_page.dart';
 
 /// Page principale des transports de marchandises LOTO pour SWA
 class SwaCargoPage extends ConsumerStatefulWidget {
@@ -23,7 +26,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -39,11 +42,12 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
       appBar: AppBar(
         backgroundColor: SwaTheme.surfaceColor,
         foregroundColor: SwaTheme.textColor,
-        title: const Text('Transports LOTO Cargo'),
+        title: const Text('LOTO Cargo'),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(text: 'Actifs'),
+            Tab(text: 'Activités'),
+            Tab(text: 'Services'),
             Tab(text: 'Historique'),
           ],
           indicatorColor: SwaTheme.primaryColor,
@@ -54,14 +58,9 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
         controller: _tabController,
         children: [
           _buildActiveTransports(),
+          _buildServicesTab(),
           _buildTransportHistory(),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showCreateTransportDialog,
-        backgroundColor: SwaTheme.primaryColor,
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
       ),
     );
   }
@@ -144,6 +143,8 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
                 onTap: () => _showTransportDetails(transport),
                 onTrack: transport.canTrack ? () => _trackTransport(transport) : null,
                 onCancel: transport.canCancel ? () => _cancelTransport(transport) : null,
+                onChat: transport.driverInfo != null ? () => _openDriverChat(transport) : null,
+                onCall: transport.driverInfo != null ? () => _callDriver(transport) : null,
               );
             },
           ),
@@ -227,7 +228,156 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
     );
   }
 
-  void _showCreateTransportDialog() {
+  Widget _buildServicesTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Que souhaitez-vous faire ?',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: SwaTheme.textColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choisissez un service pour commencer',
+            style: TextStyle(
+              fontSize: 14,
+              color: SwaTheme.textSecondaryColor,
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Carte Marchandise
+          _buildServiceCard(
+            icon: Icons.local_shipping,
+            title: 'Envoyer une marchandise',
+            subtitle: 'Meubles, matériaux, équipements, colis...',
+            color: SwaTheme.primaryColor,
+            onTap: () => _showCreateTransportDialog(initialTab: 0),
+          ),
+          const SizedBox(height: 16),
+
+          // Carte Déménagement
+          _buildServiceCard(
+            icon: Icons.moving,
+            title: 'Planifier un déménagement',
+            subtitle: 'Transportez toutes vos affaires d\'un logement à un autre',
+            color: Colors.orange,
+            onTap: () => _showCreateTransportDialog(initialTab: 1),
+          ),
+          const SizedBox(height: 24),
+
+          // Étapes
+          Text(
+            'Comment ça marche ?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: SwaTheme.textColor,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildStep('1', 'Choisissez votre service', 'Marchandise ou déménagement'),
+          _buildStep('2', 'Remplissez le formulaire', 'Adresses, type, poids, volume'),
+          _buildStep('3', 'Recevez un devis', 'Prix estimé selon la distance'),
+          _buildStep('4', 'Suivez en temps réel', 'Tracking de votre transport'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildServiceCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 32, color: color),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: SwaTheme.textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: SwaTheme.textSecondaryColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, size: 16, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStep(String number, String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: SwaTheme.primaryColor,
+            child: Text(
+              number,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: SwaTheme.textColor)),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: SwaTheme.textSecondaryColor)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCreateTransportDialog({int initialTab = 0}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -237,6 +387,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
       ),
       builder: (context) => CargoTransportForm(
         onSubmit: _createTransport,
+        initialTab: initialTab,
       ),
     );
   }
@@ -260,10 +411,7 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
         ),
       );
 
-      // Utiliser le provider pour créer le transport
-      // Pour l'instant, on utilise une propriété fictive
       final createParams = {
-        'property_id': 'prop_123', // TODO: Récupérer la propriété actuelle
         'pickup_address': pickupAddress,
         'delivery_address': deliveryAddress,
         'cargo_type': cargoType,
@@ -384,6 +532,44 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
               const SizedBox(height: 16),
             ],
             
+            // Boutons Chat / Appeler
+            if (transport.driverInfo != null) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        _openDriverChat(transport);
+                      },
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('Discuter'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SwaTheme.primaryColor,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        _callDriver(transport);
+                      },
+                      icon: const Icon(Icons.phone),
+                      label: const Text('Appeler'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF66BB6A),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+
             // Actions
             if (transport.canTrack)
               SizedBox(
@@ -512,6 +698,54 @@ class _SwaCargoPageState extends ConsumerState<SwaCargoPage> with SingleTickerPr
           backgroundColor: SwaTheme.errorColor,
         ),
       );
+    }
+  }
+
+  void _openDriverChat(SwaCargoTransport transport) {
+    final driver = transport.driverInfo;
+    if (driver == null) return;
+
+    final conversation = SwaConversation(
+      id: 'loto_cargo_${transport.id}',
+      participantId: driver.id,
+      participantName: driver.name,
+      lastMessage: '',
+      createdAt: transport.createdAt,
+      type: 'loto_cargo',
+      context: {
+        'transport_id': transport.id,
+        'cargo_type': transport.cargoType,
+        'pickup_address': transport.pickupAddress,
+        'delivery_address': transport.deliveryAddress,
+        'driver_id': driver.id,
+        'driver_name': driver.name,
+        'driver_phone': driver.phone,
+      },
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SwaChatPage(conversation: conversation),
+      ),
+    );
+  }
+
+  Future<void> _callDriver(SwaCargoTransport transport) async {
+    final driver = transport.driverInfo;
+    if (driver == null) return;
+
+    final uri = Uri.parse('tel:${driver.phone}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Impossible d\'appeler ${driver.phone}'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
+        );
+      }
     }
   }
 }

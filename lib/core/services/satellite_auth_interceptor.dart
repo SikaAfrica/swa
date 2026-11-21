@@ -21,7 +21,8 @@ class SatelliteAuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final isPublic = publicPaths.any((p) => options.path.startsWith(p));
+    final path = options.path;
+    final isPublic = publicPaths.any((p) => p == '/' ? path == '/' : path.startsWith(p));
     if (!isPublic) {
       final token = await AuthTokenCoordinator.ensureFreshAccessToken();
       if (token != null && token.isNotEmpty) {

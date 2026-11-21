@@ -461,9 +461,10 @@ class _VisiteEnLigneButton extends ConsumerWidget {
       );
     }
 
-    final subAsync = ref.watch(agentSubscriptionStatusProvider(agentId!));
+    // Vérifier la permission live (le backend gère déjà la logique officiel vs owner)
+    final livePermissionAsync = ref.watch(livePermissionProvider(propertyId));
 
-    return subAsync.when(
+    return livePermissionAsync.when(
       loading: () => ElevatedButton.icon(
         onPressed: null,
         icon: const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
@@ -476,13 +477,13 @@ class _VisiteEnLigneButton extends ConsumerWidget {
         label: const Text('Visite en ligne'),
         style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[300], foregroundColor: Colors.grey[600]),
       ),
-      data: (sub) {
-        if (!sub.hasPro) {
+      data: (livePerm) {
+        if (!livePerm.hasPermission) {
           return Tooltip(
-            message: 'Agent sans abonnement Pro — visite live non disponible',
+            message: 'Permission live requise — contactez votre superviseur',
             child: ElevatedButton.icon(
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Cet agent n\'a pas d\'abonnement Pro pour les visites live.')),
+                const SnackBar(content: Text('Vous n\'avez pas la permission de faire des visites live.')),
               ),
               icon: const Icon(Icons.videocam_off, size: 16),
               label: const Text('Visite en ligne'),
@@ -493,6 +494,7 @@ class _VisiteEnLigneButton extends ConsumerWidget {
             ),
           );
         }
+        
         return ElevatedButton.icon(
           onPressed: () => showVisiteEnLigneSheet(context, propertyId: propertyId, agentId: agentId),
           icon: const Icon(Icons.videocam_outlined, size: 16),

@@ -122,6 +122,18 @@ class SwaChatRepository {
     }
   }
 
+  /// Récupérer une conversation par son ID
+  Future<SwaConversation> getConversation(String conversationId) async {
+    try {
+      _logger.i('Récupération conversation: $conversationId');
+      final conversationData = await _remoteDataSource.getConversation(conversationId);
+      return SwaConversation.fromJson(conversationData['conversation']);
+    } catch (e) {
+      _logger.e('Erreur récupération conversation: $e');
+      throw Exception('Impossible de récupérer la conversation: ${e.toString()}');
+    }
+  }
+
   /// Marquer une conversation comme lue
   Future<void> markConversationAsRead(String conversationId) async {
     try {

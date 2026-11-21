@@ -75,7 +75,8 @@ class SwaHeader extends StatelessWidget {
               // Bouton SÎKA
               GestureDetector(
                 onTap: () {
-                  // TODO: Ouvrir SÎKA
+                  // Naviguer vers l'interface principale SÎKA
+                  context.go('/sika');
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

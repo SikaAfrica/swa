@@ -1,22 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dio/dio.dart';
-import '../../../../core/config/swa_environment.dart';
+import '../../../../core/providers/swa_providers.dart';
 import '../../data/datasources/swa_cargo_remote_datasource.dart';
 import '../../data/repositories/swa_cargo_repository.dart';
 import '../../data/models/swa_cargo_model.dart';
-
-/// Provider pour Dio
-final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: SwaAppConfig.apiBaseUrl,
-    connectTimeout: const Duration(seconds: 30),
-    receiveTimeout: const Duration(seconds: 30),
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  ));
-  return dio;
-});
 
 /// Provider pour la source de données distante des transports cargo
 final swaCargoRemoteDataSourceProvider = Provider<SwaCargoRemoteDataSource>((ref) {
@@ -45,20 +31,6 @@ final cargoTransportHistoryProvider = FutureProvider.autoDispose.family<List<Swa
     page: params['page'] ?? 1,
     limit: params['limit'] ?? 20,
     status: params['status'],
-  );
-});
-
-/// Provider pour le calcul du coût de transport cargo
-final cargoCostCalculationProvider = FutureProvider.family<SwaCargoCostCalculation, Map<String, dynamic>>((ref, params) async {
-  final repository = ref.watch(swaCargoRepositoryProvider);
-  return repository.calculateCargoTransportCost(
-    pickupAddress: params['pickup_address'],
-    deliveryAddress: params['delivery_address'],
-    weight: params['weight'] ?? 0.0,
-    volume: params['volume'] ?? 0.0,
-    cargoType: params['cargo_type'] ?? 'furniture',
-    priority: params['priority'] ?? 'normal',
-    estimatedValue: params['estimated_value'] ?? 0.0,
   );
 });
 

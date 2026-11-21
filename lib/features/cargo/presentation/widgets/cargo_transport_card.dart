@@ -8,6 +8,8 @@ class CargoTransportCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onTrack;
   final VoidCallback? onCancel;
+  final VoidCallback? onChat;
+  final VoidCallback? onCall;
 
   const CargoTransportCard({
     super.key,
@@ -15,6 +17,8 @@ class CargoTransportCard extends StatelessWidget {
     required this.onTap,
     this.onTrack,
     this.onCancel,
+    this.onChat,
+    this.onCall,
   });
 
   @override
@@ -349,9 +353,46 @@ class CargoTransportCard extends StatelessWidget {
                 ),
               ],
               
-              // Actions
-              if (onTrack != null || onCancel != null) ...[
+              // Boutons Chat / Appeler (si chauffeur assigné)
+              if (onChat != null || onCall != null) ...[
                 const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (onChat != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onChat,
+                          icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                          label: const Text('Discuter'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: SwaTheme.primaryColor,
+                            side: BorderSide(color: SwaTheme.primaryColor),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                          ),
+                        ),
+                      ),
+                    if (onChat != null && onCall != null)
+                      const SizedBox(width: 8),
+                    if (onCall != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onCall,
+                          icon: const Icon(Icons.phone, size: 16),
+                          label: const Text('Appeler'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF66BB6A),
+                            side: const BorderSide(color: Color(0xFF66BB6A)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+
+              // Actions Suivre / Annuler
+              if (onTrack != null || onCancel != null) ...[
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     if (onTrack != null)
@@ -367,10 +408,8 @@ class CargoTransportCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    
                     if (onTrack != null && onCancel != null)
                       const SizedBox(width: 8),
-                    
                     if (onCancel != null)
                       Expanded(
                         child: OutlinedButton.icon(

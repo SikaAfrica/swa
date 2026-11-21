@@ -329,29 +329,161 @@ class SwaApiService {
 
   /// Récupérer un espace par ID
   Future<ApiResponse<RealEstateSpace>> getSpace(String spaceId) async {
-    return ApiResponse<RealEstateSpace>(
-      success: false,
-      message: 'Fonctionnalité non disponible pour le moment',
-      data: null,
-    );
+    try {
+      final response = await _dio.get('/agents/$spaceId');
+      return _parseObjectResponse<RealEstateSpace>(
+        response.data,
+        objectKey: 'agent',
+        fromJson: (json) => RealEstateSpace(
+          id: (json['id'] ?? '').toString(),
+          name: (json['name'] ?? '').toString(),
+          description: (json['about'] ?? '').toString(),
+          type: (json['role'] ?? '').toString(),
+          profileImage: json['avatar'] as String?,
+          coverImage: json['cover_image'] as String?,
+          contactInfo: ContactInfo(
+            phone: (json['phone'] ?? '').toString(),
+            whatsapp: null,
+            email: (json['email'] ?? '').toString(),
+            address: null,
+            city: null,
+            country: null,
+          ),
+          socialMedia: const SocialMedia(website: null, facebook: null, instagram: null, linkedin: null),
+          status: (json['is_verified'] == true) ? 'verified' : 'unverified',
+          createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ?? DateTime.now(),
+          updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()) ?? DateTime.now(),
+          stats: SpaceStats(
+            totalProperties: (json['total_properties'] ?? 0) as int,
+            soldProperties: 0,
+            rentedProperties: 0,
+            totalViews: 0,
+            totalContacts: 0,
+          ),
+        ),
+      );
+    } catch (e) {
+      return _handleError<RealEstateSpace>(e);
+    }
   }
 
-  /// Créer un nouvel espace
+  /// Créer un nouvel espace (via agent)
   Future<ApiResponse<RealEstateSpace>> createSpace(RealEstateSpace space) async {
-    return ApiResponse<RealEstateSpace>(
-      success: false,
-      message: 'Fonctionnalité non disponible pour le moment',
-      data: null,
-    );
+    try {
+      // Dans sikapi, les "espaces" correspondent aux agents
+      final response = await _dio.post('/agents', data: {
+        'name': space.name,
+        'description': space.description,
+        'type': space.type,
+        'profile_image': space.profileImage,
+        'cover_image': space.coverImage,
+        'contact_info': {
+          'phone': space.contactInfo.phone,
+          'email': space.contactInfo.email,
+          'address': space.contactInfo.address,
+          'city': space.contactInfo.city,
+          'country': space.contactInfo.country,
+        },
+        'social_media': {
+          'website': space.socialMedia.website,
+          'facebook': space.socialMedia.facebook,
+          'instagram': space.socialMedia.instagram,
+          'linkedin': space.socialMedia.linkedin,
+        },
+      });
+      return _parseObjectResponse<RealEstateSpace>(
+        response.data,
+        objectKey: 'agent',
+        fromJson: (json) => RealEstateSpace(
+          id: (json['id'] ?? '').toString(),
+          name: (json['name'] ?? '').toString(),
+          description: (json['about'] ?? '').toString(),
+          type: (json['role'] ?? '').toString(),
+          profileImage: json['avatar'] as String?,
+          coverImage: json['cover_image'] as String?,
+          contactInfo: ContactInfo(
+            phone: (json['phone'] ?? '').toString(),
+            whatsapp: null,
+            email: (json['email'] ?? '').toString(),
+            address: null,
+            city: null,
+            country: null,
+          ),
+          socialMedia: const SocialMedia(website: null, facebook: null, instagram: null, linkedin: null),
+          status: (json['is_verified'] == true) ? 'verified' : 'unverified',
+          createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ?? DateTime.now(),
+          updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()) ?? DateTime.now(),
+          stats: SpaceStats(
+            totalProperties: (json['total_properties'] ?? 0) as int,
+            soldProperties: 0,
+            rentedProperties: 0,
+            totalViews: 0,
+            totalContacts: 0,
+          ),
+        ),
+      );
+    } catch (e) {
+      return _handleError<RealEstateSpace>(e);
+    }
   }
 
-  /// Mettre à jour un espace
+  /// Mettre à jour un espace (via agent)
   Future<ApiResponse<RealEstateSpace>> updateSpace(String spaceId, RealEstateSpace space) async {
-    return ApiResponse<RealEstateSpace>(
-      success: false,
-      message: 'Fonctionnalité non disponible pour le moment',
-      data: null,
-    );
+    try {
+      final response = await _dio.put('/agents/$spaceId', data: {
+        'name': space.name,
+        'description': space.description,
+        'type': space.type,
+        'profile_image': space.profileImage,
+        'cover_image': space.coverImage,
+        'contact_info': {
+          'phone': space.contactInfo.phone,
+          'email': space.contactInfo.email,
+          'address': space.contactInfo.address,
+          'city': space.contactInfo.city,
+          'country': space.contactInfo.country,
+        },
+        'social_media': {
+          'website': space.socialMedia.website,
+          'facebook': space.socialMedia.facebook,
+          'instagram': space.socialMedia.instagram,
+          'linkedin': space.socialMedia.linkedin,
+        },
+      });
+      return _parseObjectResponse<RealEstateSpace>(
+        response.data,
+        objectKey: 'agent',
+        fromJson: (json) => RealEstateSpace(
+          id: (json['id'] ?? '').toString(),
+          name: (json['name'] ?? '').toString(),
+          description: (json['about'] ?? '').toString(),
+          type: (json['role'] ?? '').toString(),
+          profileImage: json['avatar'] as String?,
+          coverImage: json['cover_image'] as String?,
+          contactInfo: ContactInfo(
+            phone: (json['phone'] ?? '').toString(),
+            whatsapp: null,
+            email: (json['email'] ?? '').toString(),
+            address: null,
+            city: null,
+            country: null,
+          ),
+          socialMedia: const SocialMedia(website: null, facebook: null, instagram: null, linkedin: null),
+          status: (json['is_verified'] == true) ? 'verified' : 'unverified',
+          createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ?? DateTime.now(),
+          updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()) ?? DateTime.now(),
+          stats: SpaceStats(
+            totalProperties: (json['total_properties'] ?? 0) as int,
+            soldProperties: 0,
+            rentedProperties: 0,
+            totalViews: 0,
+            totalContacts: 0,
+          ),
+        ),
+      );
+    } catch (e) {
+      return _handleError<RealEstateSpace>(e);
+    }
   }
 
   // === AGENTS ===
@@ -456,11 +588,21 @@ class SwaApiService {
     required double rating,
     required String comment,
   }) async {
-    return ApiResponse<Visit>(
-      success: false,
-      message: 'Fonctionnalité non disponible pour le moment',
-      data: null,
-    );
+    try {
+      final response = await _dio.put('/visits/$visitId', data: {
+        'feedback': {
+          'rating': rating,
+          'comment': comment,
+        },
+      });
+      return _parseObjectResponse<Visit>(
+        response.data,
+        objectKey: 'visit',
+        fromJson: (json) => Visit.fromJson(json),
+      );
+    } catch (e) {
+      return _handleError<Visit>(e);
+    }
   }
 
   // === ANALYTICS ===

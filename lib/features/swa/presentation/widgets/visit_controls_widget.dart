@@ -2,6 +2,8 @@
 // Widget pour contrôler une visite live en cours
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../../core/services/swa_idjowle_service.dart';
 
 class VisitControlsWidget extends StatelessWidget {
@@ -254,13 +256,26 @@ class VisitControlsWidget extends StatelessWidget {
     return '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 
-  void _shareVisit(BuildContext context) {
-    // TODO: Implémenter le partage du code de visite
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Code ${visitSession.visitCode} copié !'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+  void _shareVisit(BuildContext context) async {
+    // Copier le code de visite dans le presse-papier
+    await Clipboard.setData(ClipboardData(text: visitSession.visitCode));
+    
+    // Afficher confirmation
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Code ${visitSession.visitCode} copié !'),
+          duration: Duration(seconds: 2),
+          action: SnackBarAction(
+            label: 'Partager',
+            onPressed: () {
+              // Partager via système (WhatsApp, SMS, etc.)
+              final shareText = 'Rejoins ma visite live SWA avec le code: ${visitSession.visitCode}';
+              Share.share(shareText);
+            },
+          ),
+        ),
+      );
+    }
   }
 }

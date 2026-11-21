@@ -252,11 +252,21 @@ class ContactAgentWidget extends ConsumerWidget {
       final dio = ref.read(dioProvider);
       final response = await dio.post(
         '/idjowle/conversations/',
-        queryParameters: {
+        data: {
           'participant_id': agent.id,
-          'brand_type': 'property',
-          'brand_id': propertyId,
-          'brand_space': 'swa',
+          'brand': {
+            'brandType': 'property',
+            'brandId': propertyId,
+            'space': 'swa',
+          },
+          'product': {
+            'id': propertyId,
+            'type': 'property',
+            'title': propertyTitle,
+            'image': propertyImage,
+            'price': propertyPrice,
+            'currency': 'XOF',
+          },
         },
       );
 

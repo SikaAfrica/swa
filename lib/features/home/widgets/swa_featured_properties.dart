@@ -21,7 +21,7 @@ class SwaFeaturedProperties extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 260,
+      height: 200,
       child: _SynchronizedCarousel(
         properties: properties,
         onPropertyTap: onPropertyTap,
@@ -31,7 +31,7 @@ class SwaFeaturedProperties extends StatelessWidget {
 
   Widget _buildEmptyState() {
     return Container(
-      height: 260,
+      height: 200,
       padding: SwaTheme.paddingLarge,
       decoration: BoxDecoration(
         color: SwaTheme.surface,
@@ -129,7 +129,7 @@ class SwaPropertyCarousel extends StatefulWidget {
     super.key,
     required this.properties,
     required this.onPropertyTap,
-    this.height = 300,
+    this.height = 220,
   });
 
   @override
@@ -262,7 +262,7 @@ class SwaPropertyGrid extends StatelessWidget {
     required this.properties,
     required this.onPropertyTap,
     this.crossAxisCount = 2,
-    this.childAspectRatio = 0.75,
+    this.childAspectRatio = 0.85,
   });
 
   @override

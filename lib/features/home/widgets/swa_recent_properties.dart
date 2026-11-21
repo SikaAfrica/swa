@@ -1,10 +1,14 @@
 // Widget propriétés récentes SWA - 1 colonne avec scroll horizontal
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/models/swa_models.dart';
+import '../../../core/providers/swa_providers.dart';
+import '../../../core/guards/auth_guard.dart';
 import 'swa_property_card.dart';
 
-class SwaRecentProperties extends StatelessWidget {
+class SwaRecentProperties extends ConsumerWidget {
   final List<Property> properties;
   final Function(Property) onPropertyTap;
 
@@ -15,35 +19,39 @@ class SwaRecentProperties extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (properties.isEmpty) {
       return _buildEmptyState();
     }
 
-    return SizedBox(
-      height: 350, // Hauteur augmentée pour éviter l'overflow
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: properties.length,
-        itemBuilder: (context, index) {
-          return Container(
-            width: MediaQuery.of(context).size.width - 32,
-            margin: const EdgeInsets.only(right: 16),
-            child: SwaPropertyCard(
-              property: properties[index],
-              onTap: () => onPropertyTap(properties[index]),
-              isCompact: false,
-            ),
-          );
-        },
+    return Transform.translate(
+      offset: const Offset(-16, 0),
+      child: SizedBox(
+        width: MediaQuery.of(context).size.width,
+        height: 200,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.zero,
+          itemCount: properties.length,
+          itemBuilder: (context, index) {
+            return Container(
+              width: MediaQuery.of(context).size.width * 0.80,
+              margin: const EdgeInsets.only(right: 8),
+              child: SwaPropertyCard(
+                property: properties[index],
+                onTap: () => onPropertyTap(properties[index]),
+                isCompact: false,
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 
   Widget _buildEmptyState() {
     return Container(
-      height: 350,
+      height: 240,
       padding: SwaTheme.paddingLarge,
       decoration: BoxDecoration(
         color: SwaTheme.surface,
@@ -249,8 +257,20 @@ class SwaPropertyListTile extends StatelessWidget {
                       Icons.favorite_border,
                       color: SwaTheme.textSecondary,
                     ),
-                    onPressed: () {
-                      // TODO: Ajouter aux favoris
+                    onPressed: () async {
+                      // Vérifier l'authentification avant d'ajouter aux favoris
+                      final isAuthenticated = await AuthGuard.requireAuth(context, ref);
+                      
+                      if (isAuthenticated) {
+                        final notifier = ref.read(swaFavoritesNotifierProvider.notifier);
+                        notifier.addFavorite(properties[index].id);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Ajouté aux favoris'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      }
                     },
                   ),
                   IconButton(
@@ -258,8 +278,13 @@ class SwaPropertyListTile extends StatelessWidget {
                       Icons.chat_outlined,
                       color: SwaTheme.primary,
                     ),
-                    onPressed: () {
-                      // TODO: Ouvrir le chat
+                    onPressed: () async {
+                      // Vérifier l'authentification avant d'ouvrir le chat
+                      final isAuthenticated = await AuthGuard.requireAuth(context, ref, redirectTo: '/chat/new?propertyId=${properties[index].id}');
+                      
+                      if (isAuthenticated) {
+                        context.go('/chat/new?propertyId=${properties[index].id}');
+                      }
                     },
                   ),
                 ],

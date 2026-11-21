@@ -12,9 +12,9 @@ class SwaCargoRepository {
     required SwaCargoRemoteDataSource remoteDataSource,
   }) : _remoteDataSource = remoteDataSource;
 
-  /// Créer un transport de marchandises pour une propriété
+  /// Créer un transport de marchandises (cargo ou déménagement)
   Future<SwaCargoTransport> createPropertyCargoTransport({
-    required String propertyId,
+    String? propertyId,
     required String pickupAddress,
     required String deliveryAddress,
     String cargoType = 'furniture',
@@ -26,9 +26,8 @@ class SwaCargoRepository {
     double estimatedValue = 0.0,
   }) async {
     try {
-      _logger.i('Création transport cargo propriété: $propertyId');
-      final cargoData = await _remoteDataSource.createPropertyCargoTransport(
-        propertyId: propertyId,
+      _logger.i('Création transport cargo via LOTO');
+      final cargoData = await _remoteDataSource.createCargoTransport(
         pickupAddress: pickupAddress,
         deliveryAddress: deliveryAddress,
         cargoType: cargoType,
@@ -38,53 +37,54 @@ class SwaCargoRepository {
         priority: priority,
         specialInstructions: specialInstructions,
         estimatedValue: estimatedValue,
+        propertyId: propertyId,
       );
       return SwaCargoTransport.fromJson(cargoData);
     } catch (e) {
-      _logger.e('Erreur création transport cargo propriété: $e');
+      _logger.e('Erreur création transport cargo: $e');
       throw Exception('Impossible de créer le transport: ${e.toString()}');
     }
   }
 
-  /// Récupérer le statut de transport de marchandises d'une propriété
-  Future<SwaCargoTransportStatus?> getPropertyCargoTransportStatus(String propertyId) async {
+  /// Récupérer un transport par ID
+  Future<SwaCargoTransport?> getTransportById(String transportId) async {
     try {
-      _logger.i('Récupération statut transport cargo propriété: $propertyId');
-      final statusData = await _remoteDataSource.getPropertyCargoTransportStatus(propertyId);
-      if (statusData['cargo_transport_status'] != null) {
-        return SwaCargoTransportStatus.fromJson(statusData['cargo_transport_status']);
+      _logger.i('Récupération transport: $transportId');
+      final data = await _remoteDataSource.getTransportById(transportId);
+      if (data.isNotEmpty) {
+        return SwaCargoTransport.fromJson(data);
       }
       return null;
     } catch (e) {
-      _logger.e('Erreur récupération statut transport cargo propriété: $e');
-      throw Exception('Impossible de récupérer le statut: ${e.toString()}');
+      _logger.e('Erreur récupération transport: $e');
+      throw Exception('Impossible de récupérer le transport: ${e.toString()}');
     }
   }
 
-  /// Suivre un transport de marchandises en temps réel
+  /// Suivre un transport en temps réel
   Future<SwaCargoTracking> trackCargoTransport(String transportId) async {
     try {
       _logger.i('Suivi transport cargo: $transportId');
-      final trackingData = await _remoteDataSource.trackCargoTransport(transportId);
-      return SwaCargoTracking.fromJson(trackingData['tracking']);
+      final trackingData = await _remoteDataSource.trackTransport(transportId);
+      return SwaCargoTracking.fromJson(trackingData['tracking'] ?? trackingData);
     } catch (e) {
       _logger.e('Erreur suivi transport cargo: $e');
       throw Exception('Impossible de suivre le transport: ${e.toString()}');
     }
   }
 
-  /// Annuler un transport de marchandises
+  /// Annuler un transport
   Future<SwaCargoCancellation> cancelCargoTransport({
     required String transportId,
     required String reason,
   }) async {
     try {
       _logger.i('Annulation transport cargo: $transportId');
-      final cancellationData = await _remoteDataSource.cancelCargoTransport(
+      final cancellationData = await _remoteDataSource.cancelTransport(
         transportId: transportId,
         reason: reason,
       );
-      return SwaCargoCancellation.fromJson(cancellationData['cancellation']);
+      return SwaCargoCancellation.fromJson(cancellationData['cancellation'] ?? cancellationData);
     } catch (e) {
       _logger.e('Erreur annulation transport cargo: $e');
       throw Exception('Impossible d\'annuler le transport: ${e.toString()}');
@@ -106,16 +106,16 @@ class SwaCargoRepository {
           .toList();
     }
     
-    final cargoTransportsList = transportsData['cargo_transports'];
+    final cargoTransportsList = transportsData['transports'] ?? transportsData['cargo_transports'];
     _logger.i('Liste transports: $cargoTransportsList');
     
     if (cargoTransportsList == null) {
-      _logger.w('cargo_transports est null');
+      _logger.w('transports est null');
       return [];
     }
     
     if (cargoTransportsList is! List) {
-      _logger.e('cargo_transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
+      _logger.e('transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
       return [];
     }
     
@@ -147,16 +147,16 @@ class SwaCargoRepository {
           .toList();
     }
     
-    final cargoTransportsList = transportsData['cargo_transports'];
+    final cargoTransportsList = transportsData['transports'] ?? transportsData['cargo_transports'];
     _logger.i('Liste historique: $cargoTransportsList');
     
     if (cargoTransportsList == null) {
-      _logger.w('cargo_transports est null');
+      _logger.w('transports est null');
       return [];
     }
     
     if (cargoTransportsList is! List) {
-      _logger.e('cargo_transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
+      _logger.e('transports n\'est pas une List: ${cargoTransportsList.runtimeType}');
       return [];
     }
     
@@ -165,33 +165,6 @@ class SwaCargoRepository {
         .toList();
   }
 
-  /// Calculer le coût de transport de marchandises
-  Future<SwaCargoCostCalculation> calculateCargoTransportCost({
-    required String pickupAddress,
-    required String deliveryAddress,
-    double weight = 0.0,
-    double volume = 0.0,
-    String cargoType = 'furniture',
-    String priority = 'normal',
-    double estimatedValue = 0.0,
-  }) async {
-    try {
-      _logger.i('Calcul coût transport cargo');
-      final costData = await _remoteDataSource.calculateCargoTransportCost(
-        pickupAddress: pickupAddress,
-        deliveryAddress: deliveryAddress,
-        weight: weight,
-        volume: volume,
-        cargoType: cargoType,
-        priority: priority,
-        estimatedValue: estimatedValue,
-      );
-      return SwaCargoCostCalculation.fromJson(costData['cost_calculation']);
-    } catch (e) {
-      _logger.e('Erreur calcul coût transport cargo: $e');
-      throw Exception('Impossible de calculer le coût: ${e.toString()}');
-    }
-  }
 
   /// Obtenir les types de marchandises supportés
   List<String> getSupportedCargoTypes() {

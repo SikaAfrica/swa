@@ -1,5 +1,5 @@
 // Modèle Contrat SWA
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 enum ContractStatus { draft, pending, active, completed, cancelled }
 enum ContractType { sale, rent }
@@ -20,6 +20,14 @@ extension ContractStatusX on ContractStatus {
     ContractStatus.completed => 'blue',
     ContractStatus.cancelled => 'red',
   };
+
+  String get name => switch (this) {
+    ContractStatus.draft => 'draft',
+    ContractStatus.pending => 'pending',
+    ContractStatus.active => 'active',
+    ContractStatus.completed => 'completed',
+    ContractStatus.cancelled => 'cancelled',
+  };
 }
 
 extension ContractTypeX on ContractType {
@@ -31,6 +39,11 @@ extension ContractTypeX on ContractType {
   IconData get icon => switch (this) {
     ContractType.sale => Icons.home,
     ContractType.rent => Icons.key,
+  };
+
+  String get name => switch (this) {
+    ContractType.sale => 'sale',
+    ContractType.rent => 'rent',
   };
 }
 
@@ -109,6 +122,32 @@ class Contract {
     );
   }
 
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'property_id': propertyId,
+      'client_id': clientId,
+      'agent_id': agentId,
+      'contract_type': type.name,
+      'amount': amount,
+      'currency': currency,
+      'duration_months': durationMonths,
+      'start_date': startDate.toIso8601String(),
+      'end_date': endDate?.toIso8601String(),
+      'status': status.name,
+      'terms': terms,
+      'deposit_amount': depositAmount,
+      'monthly_rent': monthlyRent,
+      'notes': notes,
+      'document_url': documentUrl,
+      'signed_at': signedAt?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
+      'updated_at': updatedAt.toIso8601String(),
+      'property_title': propertyTitle,
+      'client_name': clientName,
+    };
+  }
+
   static ContractType _parseType(String? value) => switch (value?.toLowerCase()) {
     'rent' || 'location' => ContractType.rent,
     _ => ContractType.sale,
@@ -149,16 +188,4 @@ class Contract {
   bool get isSigned => signedAt != null;
   bool get canSign => status == ContractStatus.pending && !isSigned;
   bool get canGenerateDocument => status != ContractStatus.draft;
-}
-
-// Aliases pour éviter les conflits d'import
-abstract class Icons {
-  static const home = IconData(0xe318, fontFamily: 'MaterialIcons');
-  static const key = IconData(0xe3ae, fontFamily: 'MaterialIcons');
-}
-
-class IconData {
-  final int codePoint;
-  final String fontFamily;
-  const IconData(this.codePoint, {required this.fontFamily});
 }

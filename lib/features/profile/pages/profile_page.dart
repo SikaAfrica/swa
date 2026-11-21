@@ -91,22 +91,29 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            _buildProfileHeader(),
-            Padding(
-              padding: SwaTheme.paddingMedium,
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  _buildProfileStats(),
-                  const SizedBox(height: 24),
-                  _buildProfileMenu(),
-                ],
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(swaMyAgentProvider);
+          ref.invalidate(swaFavoritesProvider);
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            children: [
+              _buildProfileHeader(),
+              Padding(
+                padding: SwaTheme.paddingMedium,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 16),
+                    _buildProfileStats(),
+                    const SizedBox(height: 24),
+                    _buildProfileMenu(),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -440,18 +447,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         subtitle: 'Préférences et configuration',
         icon: Icons.settings_outlined,
         color: SwaTheme.textSecondary,
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Paramètres — bientôt disponible')),
-        ),
+        onTap: () => context.go('/settings'),
       ),
       SwaProfileMenuItem(
         title: 'Aide',
         subtitle: 'Support et FAQ',
         icon: Icons.help_outline,
         color: SwaTheme.textSecondary,
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Aide — bientôt disponible')),
-        ),
+        onTap: () => context.go('/support'),
       ),
     ];
 

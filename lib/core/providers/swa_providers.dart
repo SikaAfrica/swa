@@ -5,6 +5,7 @@ import '../models/swa_models.dart';
 import '../services/satellite_auth_interceptor.dart';
 import '../services/swa_preferences_service.dart';
 import '../services/swa_fcm_service.dart';
+import 'auth_provider.dart';
 
 export '../services/swa_preferences_service.dart';
 export 'auth_provider.dart';
@@ -46,7 +47,7 @@ List<T> _parseList<T>(
 Map<String, dynamic> _buildQueryParams(PropertySearchParams p) {
   final q = <String, dynamic>{'page': p.page, 'limit': p.limit};
   if (p.query != null && p.query!.isNotEmpty) q['search'] = p.query;
-  if (p.type != null) q['type'] = p.type!.name;
+  if (p.type != null) q['property_type'] = p.type!.name;
   if (p.transaction != null) q['transaction'] = p.transaction!.name;
   if (p.city != null && p.city!.isNotEmpty) q['city'] = p.city;
   if (p.minPrice != null) q['min_price'] = p.minPrice;
@@ -600,6 +601,30 @@ final agentSubscriptionStatusProvider = FutureProvider.family<
     );
   } catch (_) {
     return (hasPro: false, tier: null, status: 'unknown');
+  }
+});
+
+/// Vérifie si l'utilisateur a la permission de faire des visites live
+/// Retourne {hasPermission, role, isSikaTeamMember}
+final livePermissionProvider = FutureProvider.family<
+    ({bool hasPermission, String? role, bool isSikaTeamMember}), String>((ref, propertyId) async {
+  final dio = ref.watch(dioProvider);
+  final authState = ref.watch(authStateProvider);
+  
+  if (!authState.isAuthenticated) {
+    return (hasPermission: false, role: null, isSikaTeamMember: false);
+  }
+  
+  try {
+    final response = await dio.get('/swa/properties/$propertyId/live-permission');
+    final data = response.data as Map<String, dynamic>? ?? {};
+    return (
+      hasPermission: data['has_permission'] as bool? ?? false,
+      role: data['role']?.toString(),
+      isSikaTeamMember: data['is_sika_team_member'] as bool? ?? false,
+    );
+  } catch (_) {
+    return (hasPermission: false, role: null, isSikaTeamMember: false);
   }
 });
 

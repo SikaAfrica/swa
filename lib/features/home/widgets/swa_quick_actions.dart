@@ -1,5 +1,6 @@
 // Widget actions rapides SWA
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../features/delivery/presentation/pages/swa_delivery_page.dart';
 import '../../../features/cargo/presentation/pages/swa_cargo_page.dart';
@@ -15,7 +16,7 @@ class SwaQuickActions extends StatelessWidget {
         icon: Icons.search,
         color: SwaTheme.primary,
         onTap: () {
-          // TODO: Naviguer vers la recherche
+          context.go('/');
         },
       ),
       SwaQuickAction(
@@ -47,7 +48,7 @@ class SwaQuickActions extends StatelessWidget {
         icon: Icons.favorite_outline,
         color: SwaTheme.error,
         onTap: () {
-          // TODO: Naviguer vers les favoris
+          context.go('/favorites');
         },
       ),
       SwaQuickAction(
@@ -55,7 +56,7 @@ class SwaQuickActions extends StatelessWidget {
         icon: Icons.analytics_outlined,
         color: SwaTheme.success,
         onTap: () {
-          // TODO: Naviguer vers les analytics
+          context.go('/analytics');
         },
       ),
     ];

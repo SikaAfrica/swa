@@ -3,9 +3,36 @@
 
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
-import '../../../sika/lib/core/services/idjowle_call_service.dart';
-import '../../../sika/lib/core/models/idjowle_models.dart';
+// import '../../../sika/lib/core/services/idjowle_call_service.dart';
+// import '../../../sika/lib/core/models/idjowle_models.dart';
 import 'sika_sync_service.dart';
+
+/// Stub pour IdjowleCallService (désactivé temporairement)
+class IdjowleCallService {
+  Future<dynamic> initiateCall({
+    required String type,
+    required List<String> participantIds,
+    required Map<String, dynamic> metadata,
+  }) async {
+    throw UnimplementedError('IdjowleCallService not available in SWA satellite');
+  }
+
+  Future<void> joinCall(String callId, String userId) async {
+    throw UnimplementedError('IdjowleCallService not available in SWA satellite');
+  }
+
+  Future<void> endCall(String callId, String userId) async {
+    throw UnimplementedError('IdjowleCallService not available in SWA satellite');
+  }
+
+  Future<void> toggleVideo(String callId, String participantId, bool enabled) async {
+    throw UnimplementedError('IdjowleCallService not available in SWA satellite');
+  }
+
+  Future<void> toggleAudio(String callId, String participantId, bool enabled) async {
+    throw UnimplementedError('IdjowleCallService not available in SWA satellite');
+  }
+}
 
 /// Service pour les visites immobilières live via IDJOWLÊ
 class SwaIdjowleService {
@@ -154,6 +181,7 @@ class SwaIdjowleService {
         return SwaVisitSession(
           callId: visitData['call_id'],
           visitCode: visitData['visit_code'],
+          conversationId: '', // Désactivé pour l'instant
           propertyId: visitData['property']['id'],
           agentId: visitData['is_agent'] ? userId : visitData['property']['agent_id'] ?? '',
           clientId: visitData['is_client'] ? userId : visitData['property']['client_id'] ?? '',
@@ -244,6 +272,63 @@ class SwaIdjowleService {
     }
   }
 
+  /// Activer/Désactiver la vidéo
+  Future<void> toggleVideo(String callId, String participantId, bool enabled) async {
+    try {
+      await _idjowleService.toggleVideo(callId, participantId, enabled);
+      print('✅ Vidéo ${enabled ? "activée" : "désactivée"} pour $participantId');
+    } catch (e) {
+      print('❌ Erreur toggle vidéo: $e');
+      rethrow;
+    }
+  }
+
+  /// Activer/Désactiver l'audio
+  Future<void> toggleAudio(String callId, String participantId, bool enabled) async {
+    try {
+      await _idjowleService.toggleAudio(callId, participantId, enabled);
+      print('✅ Audio ${enabled ? "activé" : "désactivé"} pour $participantId');
+    } catch (e) {
+      print('❌ Erreur toggle audio: $e');
+      rethrow;
+    }
+  }
+
+  /// Récupérer l'historique des visites
+  Future<List<SwaVisitSession>> getVisitHistory(String userId, {int limit = 20}) async {
+    try {
+      final response = await _dio.get('/swa/idjowle/visits/history', queryParameters: {
+        'limit': limit,
+      });
+      
+      if (response.statusCode != 200) {
+        return [];
+      }
+
+      final List<dynamic> visitsData = response.data['visits'] ?? [];
+      
+      return visitsData.map((visitData) {
+        return SwaVisitSession(
+          callId: visitData['call_id'],
+          visitCode: visitData['visit_code'],
+          conversationId: '', // Désactivé pour l'instant
+          propertyId: visitData['property']['id'],
+          agentId: visitData['agent_id'],
+          clientId: visitData['client_id'],
+          status: _mapCallStatus(visitData['status']),
+          startedAt: DateTime.parse(visitData['started_at']),
+          endedAt: visitData['ended_at'] != null ? DateTime.parse(visitData['ended_at']) : null,
+          joinUrl: visitData['join_url'] ?? '',
+          property: visitData['property'] != null ? SwaPropertyInfo.fromMap(visitData['property']) : null,
+        );
+      }).toList();
+
+    } catch (e) {
+      print('❌ Erreur récupération historique visites: $e');
+      return [];
+    }
+  }
+
   /// Mapper le statut d'appel IDJOWLÊ vers le statut de visite SWA
   SwaVisitStatus _mapCallStatus(String callStatus) {
     switch (callStatus) {
@@ -280,7 +365,7 @@ class SwaVisitSession {
   SwaVisitSession({
     required this.callId,
     required this.visitCode,
-    required this.conversationId,
+    this.conversationId = '', // Optionnel pour l'instant
     required this.propertyId,
     required this.agentId,
     required this.clientId,

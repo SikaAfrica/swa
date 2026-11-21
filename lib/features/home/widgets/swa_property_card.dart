@@ -7,7 +7,8 @@ import '../../../core/config/swa_environment.dart';
 import '../../../core/utils/swa_time_utils.dart';
 import '../../../core/providers/swa_providers.dart';
 import '../../../core/widgets/swa_image_viewer.dart';
-import '../../auth/presentation/widgets/auth_required_bottom_sheet.dart';
+import '../../../core/guards/auth_guard.dart';
+import '../../../core/widgets/auth_bottom_sheet.dart';
 import '../../communication/data/models/swa_conversation_model.dart';
 import '../../communication/presentation/pages/swa_chat_page.dart';
 
@@ -32,7 +33,7 @@ class SwaPropertyCard extends ConsumerWidget {
       child: Container(
         width: isCompact ? null : null,
         constraints: BoxConstraints(
-          minHeight: isCompact ? 200 : 280,
+          minHeight: isCompact ? 160 : 200,
         ),
         decoration: BoxDecoration(
           color: SwaTheme.surface,
@@ -44,6 +45,7 @@ class SwaPropertyCard extends ConsumerWidget {
           children: [
             _buildBackgroundImage(),
             _buildStatusBadge(),
+            if (property.isLive) _buildLiveBadge(),
             if (property.isPromoted) _buildPromotionBadge(),
             _buildFavoriteButton(),
             _buildContentOverlay(context, ref),
@@ -124,19 +126,19 @@ class SwaPropertyCard extends ConsumerWidget {
 
   Widget _buildStatusBadge() {
     return Positioned(
-      top: 8,
-      left: 8,
+      top: 6,
+      left: 6,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: isCompact ? 5 : 8, vertical: 3),
         decoration: BoxDecoration(
           color: _getStatusColor().withOpacity(0.9),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
           property.statusLabel,
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
-            fontSize: 12,
+            fontSize: isCompact ? 9 : 12,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -166,17 +168,77 @@ class SwaPropertyCard extends ConsumerWidget {
     );
   }
 
-  Widget _buildFavoriteButton() {
+  Widget _buildLiveBadge() {
     return Positioned(
       top: 8,
-      right: property.isPromoted ? 60 : 8, // Décalé si badge promo présent
-      child: IconButton(
-        icon: const Icon(Icons.favorite_border),
-        color: Colors.white,
-        onPressed: () {
-          // TODO: Ajouter aux favoris
-        },
+      left: 8,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.red,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.red.withOpacity(0.3),
+              blurRadius: 8,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Text(
+              'LIVE',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildFavoriteButton() {
+    return Consumer(
+      builder: (context, ref, child) {
+        return Positioned(
+          top: 8,
+          right: property.isPromoted ? 60 : 8, // Décalé si badge promo présent
+          child: IconButton(
+            icon: const Icon(Icons.favorite_border),
+            color: Colors.white,
+            onPressed: () async {
+              // Vérifier l'authentification avant d'ajouter aux favoris
+              final isAuthenticated = await AuthGuard.requireAuth(context, ref);
+              
+              if (isAuthenticated) {
+                final notifier = ref.read(swaFavoritesNotifierProvider.notifier);
+                notifier.addFavorite(property.id);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Ajouté aux favoris'),
+                    duration: Duration(seconds: 1),
+                  ),
+                );
+              }
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -206,11 +268,11 @@ class SwaPropertyCard extends ConsumerWidget {
     return Text(
       property.title,
       style: TextStyle(
-        fontSize: isCompact ? 14 : 16,
+        fontSize: isCompact ? 11 : 16,
         fontWeight: FontWeight.w600,
         color: Colors.white,
       ),
-      maxLines: 2,
+      maxLines: isCompact ? 1 : 2,
       overflow: TextOverflow.ellipsis,
     );
   }
@@ -218,18 +280,22 @@ class SwaPropertyCard extends ConsumerWidget {
   Widget _buildPrice() {
     return Row(
       children: [
-        Text(
-          property.formattedPrice,
-          style: TextStyle(
-            fontSize: isCompact ? 16 : 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+        Flexible(
+          child: Text(
+            property.formattedPrice,
+            style: TextStyle(
+              fontSize: isCompact ? 12 : 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (property.isPromoted && property.discountPercentage != null) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
               color: SwaTheme.warning.withOpacity(0.2),
               borderRadius: BorderRadius.circular(8),
@@ -237,7 +303,7 @@ class SwaPropertyCard extends ConsumerWidget {
             child: Text(
               '-${property.discountPercentage!.toInt()}%',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
                 color: SwaTheme.warning,
               ),
@@ -295,15 +361,15 @@ class SwaPropertyCard extends ConsumerWidget {
       children: [
         Icon(
           Icons.location_on_outlined,
-          size: 14,
+          size: isCompact ? 10 : 14,
           color: Colors.white60,
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
         Expanded(
           child: Text(
             property.location.fullAddress,
-            style: const TextStyle(
-              fontSize: 12,
+            style: TextStyle(
+              fontSize: isCompact ? 9 : 12,
               color: Colors.white60,
             ),
             maxLines: 1,
@@ -314,7 +380,7 @@ class SwaPropertyCard extends ConsumerWidget {
           Text(
             formatShortDuration(property.createdAt),
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 9,
               color: Colors.white60,
             ),
           ),
@@ -369,7 +435,7 @@ class SwaPropertyCard extends ConsumerWidget {
   Future<void> _openIdjowleChat(BuildContext context, WidgetRef ref) async {
     final authState = ref.read(authStateProvider);
     if (!authState.isAuthenticated) {
-      await AuthRequiredBottomSheet.show(context);
+      await AuthBottomSheet.show(context);
       return;
     }
 

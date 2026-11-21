@@ -59,6 +59,27 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
   List<XFile> _selectedImages = [];
   List<Uint8List> _selectedImageBytes = [];
 
+  // Caractéristiques
+  final List<String> _availableFeatures = [
+    'Piscine',
+    'Garage',
+    'Jardin',
+    'Climatisation',
+    'Terrasse',
+    'Balcon',
+    'Ascenseur',
+    'Gardiennage',
+    'Sécurité',
+    'Vue mer',
+    'Meublé',
+    'Cuisine équipée',
+    'Cheminée',
+    'Parking',
+    'Interphone',
+    'Digicode',
+  ];
+  final Set<String> _selectedFeatures = {};
+
   @override
   void initState() {
     super.initState();
@@ -296,7 +317,7 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
         ),
         images: imageUrls,
         videos: const [],
-        features: [], // TODO: Implémenter la sélection de caractéristiques
+        features: _selectedFeatures.toList(),
         isAvailable: true,
         isPromoted: _isPromoted,
         ownerId: '',
@@ -378,6 +399,8 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
                     _buildPropertyDetailsSection(),
                     const SizedBox(height: 24),
                     _buildLocationSection(),
+                    const SizedBox(height: 24),
+                    _buildFeaturesSection(),
                     const SizedBox(height: 24),
                     _buildImageSection(),
                     const SizedBox(height: 24),
@@ -726,6 +749,56 @@ class _AddPropertyPageState extends ConsumerState<AddPropertyPage> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeaturesSection() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SwaTheme.surface,
+        borderRadius: SwaTheme.borderRadius,
+        boxShadow: SwaTheme.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Caractéristiques',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: SwaTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _availableFeatures.map((feature) {
+              final isSelected = _selectedFeatures.contains(feature);
+              return FilterChip(
+                label: Text(feature),
+                selected: isSelected,
+                onSelected: (selected) {
+                  setState(() {
+                    if (selected) {
+                      _selectedFeatures.add(feature);
+                    } else {
+                      _selectedFeatures.remove(feature);
+                    }
+                  });
+                },
+                selectedColor: SwaTheme.primary.withOpacity(0.2),
+                checkmarkColor: SwaTheme.primary,
+                labelStyle: TextStyle(
+                  color: isSelected ? SwaTheme.primary : SwaTheme.textPrimary,
+                ),
+              );
+            }).toList(),
           ),
         ],
       ),

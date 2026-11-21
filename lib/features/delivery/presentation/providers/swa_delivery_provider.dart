@@ -1,26 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dio/dio.dart';
-import '../../../../core/config/swa_environment.dart';
+import '../../../../core/providers/swa_providers.dart';
 import '../../data/datasources/swa_delivery_remote_datasource.dart';
 import '../../data/repositories/swa_delivery_repository.dart';
 import '../../data/models/swa_delivery_model.dart';
 
-/// Provider pour Dio
-final deliveryDioProvider = Provider<Dio>((ref) {
-  final dio = Dio(BaseOptions(
-    baseUrl: SwaAppConfig.apiBaseUrl,
-    connectTimeout: const Duration(seconds: 30),
-    receiveTimeout: const Duration(seconds: 30),
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  ));
-  return dio;
-});
-
 /// Provider pour la source de données distante des livraisons
 final deliveryRemoteDataSourceProvider = Provider<SwaDeliveryRemoteDataSource>((ref) {
-  final dio = ref.watch(deliveryDioProvider);
+  final dio = ref.watch(dioProvider);
   return SwaDeliveryRemoteDataSource(dio: dio);
 });
 

@@ -102,6 +102,55 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
     }
   }
 
+  bool _canContactAgent(Property property) {
+    // Masquer si pas d'agent
+    if (property.agentId == null) return false;
+    
+    // Masquer si l'utilisateur est l'agent lui-même
+    if (_currentUserId == property.agentId) return false;
+    
+    // TODO: Vérifier si l'utilisateur est membre de l'équipe de l'agent
+    // Pour l'instant, on vérifie juste si c'est l'agent lui-même
+    
+    return true;
+  }
+
+  Widget _buildLiveButton(Property property) {
+    return Consumer(
+      builder: (context, ref, child) {
+        final livePermissionAsync = ref.watch(livePermissionProvider(property.id));
+        
+        return livePermissionAsync.when(
+          loading: () => const SizedBox.shrink(),
+          error: (_, __) => const SizedBox.shrink(),
+          data: (livePerm) {
+            if (!livePerm.hasPermission) {
+              return const SizedBox.shrink();
+            }
+            return ElevatedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Démarrage de la visite live...')),
+                );
+                // TODO: Implémenter le démarrage de la visite live
+              },
+              icon: const Icon(Icons.videocam_outlined, size: 16),
+              label: const Text('Visite live'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _contactAgentViaChat(Property property) async {
     if (property.agentId == null) return;
 
@@ -132,11 +181,21 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
       final dio = ref.read(dioProvider);
       final response = await dio.post(
         '/idjowle/conversations/',
-        queryParameters: {
+        data: {
           'participant_id': property.agentId!,
-          'brand_type': 'property',
-          'brand_id': property.id,
-          'brand_space': 'swa',
+          'brand': {
+            'brandType': 'property',
+            'brandId': property.id,
+            'space': 'swa',
+          },
+          'product': {
+            'id': property.id,
+            'type': 'property',
+            'title': property.title,
+            'image': property.images.isNotEmpty ? property.images[0] : null,
+            'price': property.formattedPrice,
+            'currency': 'XOF',
+          },
         },
       );
 
@@ -331,6 +390,7 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
     return SliverToBoxAdapter(
       child: PropertyImageGallery(
         images: property.images,
+        videos: property.videos,
         propertyTitle: property.title,
       ),
     );
@@ -411,24 +471,25 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
             
             const SizedBox(height: 8),
             
-            // Boutons d'action: Chat et Cargo
+            // Boutons d'action: Chat, Transport et Live
             Row(
               children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _contactAgentViaChat(property),
-                    icon: const Icon(Icons.chat),
-                    label: Text('Contacter ${property.agentName ?? 'l\'agent'}'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SwaTheme.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                if (_canContactAgent(property))
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _contactAgentViaChat(property),
+                      icon: const Icon(Icons.chat),
+                      label: Text('Contacter ${property.agentName ?? 'l\'agent'}'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SwaTheme.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
@@ -447,6 +508,11 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
                 ),
               ],
             ),
+            
+            const SizedBox(height: 8),
+            
+            // Bouton visite live (pour membres équipe Sika avec permission)
+            _buildLiveButton(property),
             
             const SizedBox(height: 16),
             
@@ -557,11 +623,11 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
   }
 
   Widget _buildAgentInfo(Property property) {
-    final agentId = property.agentId;
-    if (agentId == null || agentId.trim().isEmpty) return const SliverToBoxAdapter();
-    if (_currentUserId != null && _currentUserId == agentId) return const SliverToBoxAdapter();
+    // Masquer si l'utilisateur ne peut pas contacter l'agent
+    if (!_canContactAgent(property)) return const SliverToBoxAdapter();
 
-    final agentAsync = ref.watch(swaAgentByIdProvider(agentId));
+    final agentId = property.agentId;
+    final agentAsync = ref.watch(swaAgentByIdProvider(agentId!));
     return SliverToBoxAdapter(
       child: Container(
         padding: SwaTheme.paddingMedium,

@@ -7,6 +7,7 @@ class SwaSearchBar extends StatefulWidget {
   final Function(String) onSearch;
   final VoidCallback? onClear;
   final TextEditingController? controller;
+  final VoidCallback? onFilter;
 
   const SwaSearchBar({
     super.key,
@@ -14,6 +15,7 @@ class SwaSearchBar extends StatefulWidget {
     required this.onSearch,
     this.onClear,
     this.controller,
+    this.onFilter,
   });
 
   @override
@@ -94,9 +96,7 @@ class _SwaSearchBarState extends State<SwaSearchBar> {
                     color: SwaTheme.textSecondary,
                     size: 20,
                   ),
-                  onPressed: () {
-                    // TODO: Ouvrir les filtres
-                  },
+                  onPressed: widget.onFilter,
                 ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
