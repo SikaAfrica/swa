@@ -454,8 +454,7 @@ class SwaPageSkeleton extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
       ],
     );
   }

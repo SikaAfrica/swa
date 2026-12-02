@@ -19,6 +19,7 @@ dependencies:
   shimmer: ^3.0.0
   cached_network_image: ^3.4.0
   video_player: ^2.8.0
+  fl_chart: ^0.66.0
   
   # State Management
   flutter_riverpod: ^2.6.1

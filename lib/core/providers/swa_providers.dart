@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/swa_environment.dart';
 import '../models/swa_models.dart';
+import '../models/sika_emoney_models.dart';
 import '../services/satellite_auth_interceptor.dart';
 import '../services/swa_preferences_service.dart';
 import '../services/swa_fcm_service.dart';
@@ -748,28 +749,29 @@ class SwaActiveSubscription {
   }
 }
 
-// Plans disponibles
-final swaSubscriptionPlansProvider = FutureProvider<List<SwaSubscriptionPlan>>((ref) async {
+// Plans disponibles depuis Sika Emoney
+final swaSubscriptionPlansProvider = FutureProvider<List<SikaEmoneySubscriptionPlan>>((ref) async {
   final dio = ref.watch(dioProvider);
   try {
     final response = await dio.get('/swa/subscriptions/plans');
     final data = response.data as Map<String, dynamic>;
     final plans = data['plans'] as List? ?? [];
-    return plans.map((p) => SwaSubscriptionPlan.fromJson(Map<String, dynamic>.from(p as Map))).toList();
+    return plans.map((p) => SikaEmoneySubscriptionPlan.fromJson(Map<String, dynamic>.from(p as Map))).toList();
   } catch (_) {
     return [];
   }
 });
 
-// Abonnement actif de l'utilisateur
-final swaMySubscriptionProvider = FutureProvider<SwaActiveSubscription?>((ref) async {
+// Abonnement actif de l'utilisateur depuis Sika Emoney
+final swaMySubscriptionProvider = FutureProvider<SikaEmoneySubscription?>((ref) async {
   final dio = ref.watch(dioProvider);
   try {
-    final response = await dio.get('/swa/subscriptions/me');
+    final response = await dio.get('/swa/subscriptions/my');
     final data = response.data as Map<String, dynamic>;
-    final sub = data['subscription'];
-    if (sub == null) return null;
-    return SwaActiveSubscription.fromJson(Map<String, dynamic>.from(sub as Map));
+    final subs = data['subscriptions'] as List? ?? [];
+    if (subs.isEmpty) return null;
+    final sub = subs.first;
+    return SikaEmoneySubscription.fromJson(Map<String, dynamic>.from(sub as Map));
   } on DioException catch (e) {
     if (e.response?.statusCode == 401) return null;
     return null;
@@ -792,7 +794,10 @@ Future<Map<String, dynamic>> swaSubscribe(WidgetRef ref, String planId, String p
 // Annuler l'abonnement
 Future<void> swaCancelSubscription(WidgetRef ref) async {
   final dio = ref.read(dioProvider);
-  await dio.post('/swa/subscriptions/cancel');
+  final mySub = ref.read(swaMySubscriptionProvider).value;
+  if (mySub == null) return;
+  
+  await dio.post('/swa/subscriptions/${mySub.id}/cancel');
   ref.invalidate(swaMySubscriptionProvider);
 }
 
@@ -810,7 +815,7 @@ final swaHasProSubscriptionProvider = Provider<bool>((ref) {
   return ref.watch(swaMySubscriptionProvider).whenOrNull(
         data: (sub) {
           if (sub == null || sub.status != 'active') return false;
-          return sub.planId == 'pro' || sub.planId == 'infinite';
+          return sub.tier == 'pro' || sub.tier == 'business';
         },
       ) ?? false;
 });

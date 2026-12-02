@@ -35,17 +35,23 @@ Property _$PropertyFromJson(Map<String, dynamic> json) => Property(
       agentId: json['agent_id'] as String?,
       agentName: json['agent_name'] as String?,
       ownerId: json['owner_id'] as String,
+      ownerType: json['owner_type'] as String? ?? 'user',
+      partnerId: json['partner_id'] as String?,
+      isSikaProperty: json['is_sika_property'] as bool? ?? false,
+      isPartnerProperty: json['is_partner_property'] as bool? ?? false,
+      sikaBadge: json['sika_badge'] as String?,
+      partnerBadge: json['partner_badge'] as String?,
+      viewCount: (json['view_count'] as num?)?.toInt() ?? 0,
+      favoriteCount: (json['favorite_count'] as num?)?.toInt() ?? 0,
+      contactCount: (json['contact_count'] as num?)?.toInt() ?? 0,
+      isLive: json['is_live'] as bool? ?? false,
+      liveVisitId: json['live_visit_id'] as String?,
       createdAt: json['created_at'] == null
           ? null
           : DateTime.parse(json['created_at'] as String),
       updatedAt: json['updated_at'] == null
           ? null
           : DateTime.parse(json['updated_at'] as String),
-      viewCount: (json['view_count'] as num?)?.toInt() ?? 0,
-      favoriteCount: (json['favorite_count'] as num?)?.toInt() ?? 0,
-      contactCount: (json['contact_count'] as num?)?.toInt() ?? 0,
-      isLive: json['is_live'] as bool? ?? false,
-      liveVisitId: json['live_visit_id'] as String?,
     );
 
 Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
@@ -71,13 +77,19 @@ Map<String, dynamic> _$PropertyToJson(Property instance) => <String, dynamic>{
       'agent_id': instance.agentId,
       'agent_name': instance.agentName,
       'owner_id': instance.ownerId,
-      'created_at': instance.createdAt?.toIso8601String(),
-      'updated_at': instance.updatedAt?.toIso8601String(),
+      'owner_type': instance.ownerType,
+      'partner_id': instance.partnerId,
+      'is_sika_property': instance.isSikaProperty,
+      'is_partner_property': instance.isPartnerProperty,
+      'sika_badge': instance.sikaBadge,
+      'partner_badge': instance.partnerBadge,
       'view_count': instance.viewCount,
       'favorite_count': instance.favoriteCount,
       'contact_count': instance.contactCount,
       'is_live': instance.isLive,
       'live_visit_id': instance.liveVisitId,
+      'created_at': instance.createdAt?.toIso8601String(),
+      'updated_at': instance.updatedAt?.toIso8601String(),
     };
 
 const _$PropertyTypeEnumMap = {
@@ -97,6 +109,8 @@ const _$PropertyStatusEnumMap = {
   PropertyStatus.pending: 'pending',
   PropertyStatus.available: 'available',
   PropertyStatus.unavailable: 'unavailable',
+  PropertyStatus.underContract: 'under_contract',
+  PropertyStatus.reserved: 'reserved',
 };
 
 const _$PropertyTransactionEnumMap = {
@@ -263,6 +277,8 @@ Agent _$AgentFromJson(Map<String, dynamic> json) => Agent(
       lastSeen: json['last_seen'] == null
           ? null
           : DateTime.parse(json['last_seen'] as String),
+      reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+      propertiesCount: (json['properties_count'] as num?)?.toInt() ?? 0,
       createdAt: json['created_at'] == null
           ? null
           : DateTime.parse(json['created_at'] as String),
@@ -284,6 +300,8 @@ Map<String, dynamic> _$AgentToJson(Agent instance) => <String, dynamic>{
       'total_properties': instance.totalProperties,
       'is_online': instance.isOnline,
       'last_seen': instance.lastSeen?.toIso8601String(),
+      'review_count': instance.reviewCount,
+      'properties_count': instance.propertiesCount,
       'created_at': instance.createdAt?.toIso8601String(),
       'updated_at': instance.updatedAt?.toIso8601String(),
     };

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/swa_theme.dart';
 import '../providers/swa_providers.dart';
+import '../models/sika_emoney_models.dart';
 
 enum SubscriptionLevel { any, pro }
 
@@ -34,17 +35,17 @@ class SubscriptionGate extends ConsumerWidget {
         return _UpgradeScreen(
           level: required,
           featureName: featureName,
-          currentPlan: sub?.planId,
+          currentPlan: sub?.tier,
         );
       },
     );
   }
 
-  bool _hasAccess(SwaActiveSubscription? sub) {
+  bool _hasAccess(SikaEmoneySubscription? sub) {
     if (sub == null || sub.status != 'active') return false;
     if (required == SubscriptionLevel.any) return true;
     if (required == SubscriptionLevel.pro) {
-      return sub.planId == 'pro' || sub.planId == 'infinite';
+      return sub.tier == 'pro' || sub.tier == 'infinite';
     }
     return false;
   }

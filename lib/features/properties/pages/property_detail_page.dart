@@ -680,6 +680,10 @@ class _PropertyDetailPageState extends ConsumerState<PropertyDetailPage> {
         return SwaTheme.success;
       case PropertyStatus.unavailable:
         return SwaTheme.textSecondary;
+      case PropertyStatus.underContract:
+        return SwaTheme.warning;
+      case PropertyStatus.reserved:
+        return SwaTheme.secondary;
     }
   }
 }
