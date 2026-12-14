@@ -6,6 +6,7 @@ import '../../../core/models/swa_models.dart';
 import '../../../core/providers/swa_providers.dart';
 import '../../properties/widgets/swa_property_grid.dart';
 import '../../../core/widgets/swa_app_bar.dart';
+import '../../../core/widgets/swa_refresh_indicator.dart';
 
 class FavoritesPage extends ConsumerStatefulWidget {
   const FavoritesPage({super.key});
@@ -16,7 +17,9 @@ class FavoritesPage extends ConsumerStatefulWidget {
 
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   Future<void> _removeFavorite(String propertyId) async {
-    await ref.read(swaFavoritesNotifierProvider.notifier).removeFavorite(propertyId);
+    await ref
+        .read(swaFavoritesNotifierProvider.notifier)
+        .removeFavorite(propertyId);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -33,7 +36,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       backgroundColor: SwaTheme.background,
       appBar: SwaAppBar(
         actions: [
-          if ((ref.watch(swaFavoritesNotifierProvider).valueOrNull ?? []).isNotEmpty)
+          if ((ref.watch(swaFavoritesNotifierProvider).valueOrNull ?? [])
+              .isNotEmpty)
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: _showClearAllDialog,
@@ -41,31 +45,56 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             ),
         ],
       ),
-      body: ref.watch(swaFavoritesNotifierProvider).when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 48),
-              const SizedBox(height: 12),
-              const Text('Erreur de chargement'),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: () => ref.read(swaFavoritesNotifierProvider.notifier).refresh(),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Réessayer'),
+      body: SwaRefreshIndicator(
+        onRefresh: () async =>
+            ref.read(swaFavoritesNotifierProvider.notifier).refresh(),
+        child: ref
+            .watch(swaFavoritesNotifierProvider)
+            .when(
+              loading: () =>
+                  _scrollable(const Center(child: CircularProgressIndicator())),
+              error: (_, __) => _scrollable(
+                Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.error_outline, size: 48),
+                      const SizedBox(height: 12),
+                      const Text('Erreur de chargement'),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: () => ref
+                            .read(swaFavoritesNotifierProvider.notifier)
+                            .refresh(),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Réessayer'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+              data: (favorites) => favorites.isEmpty
+                  ? _scrollable(_buildEmptyState())
+                  : SwaPropertyGrid(
+                      properties: favorites,
+                      onPropertyTap: (property) => Navigator.of(
+                        context,
+                      ).pushNamed('/property/${property.id}'),
+                    ),
+            ),
+      ),
+    );
+  }
+
+  /// Rend un état non-liste scrollable pour permettre le pull-to-refresh.
+  Widget _scrollable(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: child,
         ),
-        data: (favorites) => favorites.isEmpty
-            ? _buildEmptyState()
-            : SwaPropertyGrid(
-                properties: favorites,
-                onPropertyTap: (property) =>
-                    Navigator.of(context).pushNamed('/property/${property.id}'),
-              ),
       ),
     );
   }
@@ -94,10 +123,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             const SizedBox(height: 8),
             Text(
               'Les propriétés que vous aimez apparaîtront ici',
-              style: TextStyle(
-                fontSize: 14,
-                color: SwaTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 14, color: SwaTheme.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -133,9 +159,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               Navigator.of(context).pop();
               _clearAllFavorites();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SwaTheme.error,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: SwaTheme.error),
             child: const Text('Effacer'),
           ),
         ],

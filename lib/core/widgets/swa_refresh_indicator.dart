@@ -25,69 +25,14 @@ class SwaRefreshIndicator extends StatelessWidget {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      backgroundColor: backgroundColor ?? (isDark ? SwaTheme.surfaceVariant : SwaTheme.surface),
+      backgroundColor:
+          backgroundColor ??
+          (isDark ? SwaTheme.surfaceVariant : SwaTheme.surface),
       color: color ?? SwaTheme.primary,
       displacement: 80.0,
       strokeWidth: 2.5,
       triggerMode: RefreshIndicatorTriggerMode.anywhere,
       child: child,
-    );
-  }
-}
-
-/// Pull-to-Refresh avec animation personnalisée
-class SwaCustomRefreshIndicator extends StatefulWidget {
-  final Future<void> Function() onRefresh;
-  final Widget child;
-  final Widget? customIndicator;
-
-  const SwaCustomRefreshIndicator({
-    super.key,
-    required this.onRefresh,
-    required this.child,
-    this.customIndicator,
-  });
-
-  @override
-  State<SwaCustomRefreshIndicator> createState() => _SwaCustomRefreshIndicatorState();
-}
-
-class _SwaCustomRefreshIndicatorState extends State<SwaCustomRefreshIndicator>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  bool _isRefreshing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: SwaTheme.durationNormal,
-      vsync: this,
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleRefresh() async {
-    if (_isRefreshing) return;
-    setState(() => _isRefreshing = true);
-    await _controller.forward();
-    await widget.onRefresh();
-    await _controller.reverse();
-    setState(() => _isRefreshing = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _handleRefresh,
-      backgroundColor: SwaTheme.surface,
-      color: SwaTheme.primary,
-      child: widget.child,
     );
   }
 }
@@ -178,7 +123,8 @@ class _SwaInfiniteScrollState<T> extends State<SwaInfiniteScroll<T>> {
       controller: _scrollController,
       padding: widget.padding,
       itemExtent: widget.itemExtent,
-      itemCount: widget.items.length + (widget.hasMore || _isLoadingMore ? 1 : 0),
+      itemCount:
+          widget.items.length + (widget.hasMore || _isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index < widget.items.length) {
           return widget.itemBuilder(context, widget.items[index], index);
@@ -211,9 +157,9 @@ class _SwaInfiniteScrollState<T> extends State<SwaInfiniteScroll<T>> {
             child: Center(
               child: Text(
                 'Fin de la liste',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: SwaTheme.textTertiary,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: SwaTheme.textTertiary),
               ),
             ),
           );
@@ -307,7 +253,8 @@ class _SwaInfiniteGridState<T> extends State<SwaInfiniteGrid<T>> {
       controller: _scrollController,
       padding: widget.padding,
       gridDelegate: widget.gridDelegate,
-      itemCount: widget.items.length + (widget.hasMore || _isLoadingMore ? 1 : 0),
+      itemCount:
+          widget.items.length + (widget.hasMore || _isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index < widget.items.length) {
           return widget.itemBuilder(context, widget.items[index], index);
@@ -336,17 +283,12 @@ class _SwaInfiniteGridState<T> extends State<SwaInfiniteGrid<T>> {
 class SwaLoadingMoreIndicator extends StatelessWidget {
   final String? message;
 
-  const SwaLoadingMoreIndicator({
-    super.key,
-    this.message,
-  });
+  const SwaLoadingMoreIndicator({super.key, this.message});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: SwaTheme.spacingLg,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: SwaTheme.spacingLg),
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -365,9 +307,9 @@ class SwaLoadingMoreIndicator extends StatelessWidget {
               const SizedBox(height: SwaTheme.spacingSm),
               Text(
                 message!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: SwaTheme.textSecondary,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: SwaTheme.textSecondary),
               ),
             ],
           ],
@@ -381,17 +323,12 @@ class SwaLoadingMoreIndicator extends StatelessWidget {
 class SwaEndOfListIndicator extends StatelessWidget {
   final String? message;
 
-  const SwaEndOfListIndicator({
-    super.key,
-    this.message,
-  });
+  const SwaEndOfListIndicator({super.key, this.message});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: SwaTheme.spacingLg,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: SwaTheme.spacingLg),
       child: Center(
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -400,20 +337,24 @@ class SwaEndOfListIndicator extends StatelessWidget {
               child: Container(
                 height: 1,
                 color: SwaTheme.border,
-                margin: const EdgeInsets.symmetric(horizontal: SwaTheme.spacingMd),
+                margin: const EdgeInsets.symmetric(
+                  horizontal: SwaTheme.spacingMd,
+                ),
               ),
             ),
             Text(
               message ?? 'Fin de la liste',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: SwaTheme.textTertiary,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: SwaTheme.textTertiary),
             ),
             Expanded(
               child: Container(
                 height: 1,
                 color: SwaTheme.border,
-                margin: const EdgeInsets.symmetric(horizontal: SwaTheme.spacingMd),
+                margin: const EdgeInsets.symmetric(
+                  horizontal: SwaTheme.spacingMd,
+                ),
               ),
             ),
           ],

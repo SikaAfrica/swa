@@ -20,15 +20,13 @@ import '../widgets/call_controls.dart';
 import '../widgets/typing_indicator.dart';
 import '../../data/models/swa_conversation_model.dart';
 import '../../../space/presentation/widgets/visite_en_ligne_sheet.dart';
+import '../../../../core/widgets/swa_refresh_indicator.dart';
 
 /// Page de chat SWA branchée sur les endpoints IDJOWLÊ
 class SwaChatPage extends ConsumerStatefulWidget {
   final SwaConversation conversation;
 
-  const SwaChatPage({
-    super.key,
-    required this.conversation,
-  });
+  const SwaChatPage({super.key, required this.conversation});
 
   @override
   ConsumerState<SwaChatPage> createState() => _SwaChatPageState();
@@ -46,11 +44,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   String? _myUserId;
   String? _pendingVisitId;
   StreamSubscription? _wsSubscription;
-  
+
   // Typing indicator
   Map<String, bool> _typingUsers = {}; // user_id -> is_typing
   Timer? _typingTimer;
-  
+
   // Réactions
   Map<String, List<String>> _messageReactions = {}; // message_id -> [emoji]
 
@@ -90,24 +88,30 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   void initState() {
     super.initState();
     _myUserId = ref.read(authStateProvider).user?.id;
-    _loadMessages().then((success) {
-      if (!success) {
-        _logger.w('Messages non chargés, envoi de l\'image quand même');
-      }
-      // Envoyer l'image propriété automatiquement (pour conversations property)
-      final propertyImage = widget.conversation.propertyImage;
-      if (propertyImage != null && propertyImage.isNotEmpty && !_hasItemImageMessage(propertyImage)) {
-        _sendPropertyImage();
-      }
-      // Note: pour les conversations market, le backend envoie déjà un message produit
-      // automatiquement lors de la création de la conversation
-    }).catchError((_) {
-      _logger.w('Erreur chargement messages, tentative envoi image quand même');
-      final propertyImage = widget.conversation.propertyImage;
-      if (propertyImage != null && propertyImage.isNotEmpty) {
-        _sendPropertyImage();
-      }
-    });
+    _loadMessages()
+        .then((success) {
+          if (!success) {
+            _logger.w('Messages non chargés, envoi de l\'image quand même');
+          }
+          // Envoyer l'image propriété automatiquement (pour conversations property)
+          final propertyImage = widget.conversation.propertyImage;
+          if (propertyImage != null &&
+              propertyImage.isNotEmpty &&
+              !_hasItemImageMessage(propertyImage)) {
+            _sendPropertyImage();
+          }
+          // Note: pour les conversations market, le backend envoie déjà un message produit
+          // automatiquement lors de la création de la conversation
+        })
+        .catchError((_) {
+          _logger.w(
+            'Erreur chargement messages, tentative envoi image quand même',
+          );
+          final propertyImage = widget.conversation.propertyImage;
+          if (propertyImage != null && propertyImage.isNotEmpty) {
+            _sendPropertyImage();
+          }
+        });
     _connectWebSocket();
     _startPolling(); // Fallback si WebSocket échoue
     _loadPendingVisit();
@@ -135,33 +139,37 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       _logger.w('Impossible de rafraîchir le token WebSocket: $e');
     }
 
-    wsService.connect(
-      conversationId: widget.conversation.id,
-      baseUrl: baseUrl,
-      token: token,
-    ).then((_) {
-      _logger.i('WebSocket connecté avec succès');
-    }).catchError((e) {
-      _logger.w('WebSocket non disponible, utilisation du polling: $e');
-    });
+    wsService
+        .connect(
+          conversationId: widget.conversation.id,
+          baseUrl: baseUrl,
+          token: token,
+        )
+        .then((_) {
+          _logger.i('WebSocket connecté avec succès');
+        })
+        .catchError((e) {
+          _logger.w('WebSocket non disponible, utilisation du polling: $e');
+        });
 
     // Écouter les messages en temps réel
     _wsSubscription = wsService.messageStream.listen((msg) {
       if (!mounted) return;
-      
+
       _logger.i('Message temps réel reçu: ${msg['type']}');
       final msgType = msg['type']?.toString() ?? 'message';
-      
+
       if (msgType == 'typing') {
         // Gérer l'indicateur "en train d'écrire"
-        final typingUserId = msg['user_id']?.toString() ?? msg['userId']?.toString();
+        final typingUserId =
+            msg['user_id']?.toString() ?? msg['userId']?.toString();
         final isTyping = msg['is_typing'] ?? msg['isTyping'] ?? false;
-        
+
         if (typingUserId != null && typingUserId != _myUserId) {
           setState(() {
             _typingUsers[typingUserId] = isTyping;
           });
-          
+
           // Arrêter automatiquement après 3 secondes
           _typingTimer?.cancel();
           _typingTimer = Timer(const Duration(seconds: 3), () {
@@ -174,7 +182,8 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
         }
       } else if (msgType == 'read_receipt') {
         // Gérer l'accusé de lecture
-        final messageId = msg['message_id']?.toString() ?? msg['messageId']?.toString();
+        final messageId =
+            msg['message_id']?.toString() ?? msg['messageId']?.toString();
         if (messageId != null) {
           setState(() {
             final index = _messages.indexWhere((m) => m.id == messageId);
@@ -189,14 +198,27 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       } else {
         // Message normal
         final newMessage = SwaMessage(
-          id: msg['id']?.toString() ?? 'ws_${DateTime.now().millisecondsSinceEpoch}',
+          id:
+              msg['id']?.toString() ??
+              'ws_${DateTime.now().millisecondsSinceEpoch}',
           conversationId: widget.conversation.id,
-          senderId: msg['sender_id']?.toString() ?? msg['senderId']?.toString() ?? 'unknown',
-          senderName: msg['sender_name']?.toString() ?? msg['senderName']?.toString() ?? 'Inconnu',
+          senderId:
+              msg['sender_id']?.toString() ??
+              msg['senderId']?.toString() ??
+              'unknown',
+          senderName:
+              msg['sender_name']?.toString() ??
+              msg['senderName']?.toString() ??
+              'Inconnu',
           content: msg['content']?.toString() ?? '',
-          messageType: msgType == 'message' ? (msg['message_type']?.toString() ?? 'text') : msgType,
+          messageType: msgType == 'message'
+              ? (msg['message_type']?.toString() ?? 'text')
+              : msgType,
           mediaUrl: msg['media_url']?.toString() ?? msg['mediaUrl']?.toString(),
-          createdAt: msg['timestamp']?.toString() ?? msg['created_at']?.toString() ?? DateTime.now().toIso8601String(),
+          createdAt:
+              msg['timestamp']?.toString() ??
+              msg['created_at']?.toString() ??
+              DateTime.now().toIso8601String(),
           isRead: msg['sender_id']?.toString() == _myUserId,
         );
 
@@ -205,7 +227,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           _messages.removeWhere((m) => m.id == newMessage.id);
           _messages.add(newMessage);
           // Trier par date
-          _messages.sort((a, b) => a.createdAtDateTime.compareTo(b.createdAtDateTime));
+          _messages.sort(
+            (a, b) => a.createdAtDateTime.compareTo(b.createdAtDateTime),
+          );
         });
         _scrollToBottom();
       }
@@ -223,7 +247,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     final agentId = widget.conversation.participantId;
     try {
       final pending = await pendingFuture;
-      final match = pending.where((v) => v.agentId == agentId || v.userId == agentId).toList();
+      final match = pending
+          .where((v) => v.agentId == agentId || v.userId == agentId)
+          .toList();
       final newId = match.isNotEmpty ? match.first.id : null;
       if (newId != _pendingVisitId && mounted) {
         setState(() => _pendingVisitId = newId);
@@ -282,21 +308,30 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       final rawList = (data is Map ? data['messages'] : null) as List?;
       if (rawList == null) return true;
 
-      final loaded = rawList.map((m) {
-        final map = m as Map<String, dynamic>;
-        final ts = map['timestamp'] ?? map['created_at'] ?? DateTime.now().toIso8601String();
-        return SwaMessage(
-          id: map['id']?.toString() ?? map['_id']?.toString() ?? '',
-          conversationId: convId,
-          senderId: map['sender_id']?.toString() ?? '',
-          senderName: map['sender_name']?.toString() ?? '',
-          content: map['content']?.toString() ?? '',
-          messageType: map['type']?.toString() ?? 'text',
-          mediaUrl: map['media_url']?.toString(),
-          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
-          isRead: map['is_read'] == true,
-        );
-      }).toList().reversed.toList();
+      final loaded = rawList
+          .map((m) {
+            final map = m as Map<String, dynamic>;
+            final ts =
+                map['timestamp'] ??
+                map['created_at'] ??
+                DateTime.now().toIso8601String();
+            return SwaMessage(
+              id: map['id']?.toString() ?? map['_id']?.toString() ?? '',
+              conversationId: convId,
+              senderId: map['sender_id']?.toString() ?? '',
+              senderName: map['sender_name']?.toString() ?? '',
+              content: map['content']?.toString() ?? '',
+              messageType: map['type']?.toString() ?? 'text',
+              mediaUrl: map['media_url']?.toString(),
+              createdAt: ts is DateTime
+                  ? (ts as DateTime).toIso8601String()
+                  : ts.toString(),
+              isRead: map['is_read'] == true,
+            );
+          })
+          .toList()
+          .reversed
+          .toList();
 
       if (!mounted) return true;
       setState(() => _messages = loaded);
@@ -347,7 +382,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       );
       final sent = response.data['message'] as Map<String, dynamic>?;
       if (sent != null && mounted) {
-        final ts = sent['timestamp'] ?? sent['created_at'] ?? DateTime.now().toIso8601String();
+        final ts =
+            sent['timestamp'] ??
+            sent['created_at'] ??
+            DateTime.now().toIso8601String();
         final real = SwaMessage(
           id: sent['id']?.toString() ?? sent['_id']?.toString() ?? optimisticId,
           conversationId: widget.conversation.id,
@@ -355,7 +393,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           senderName: 'Vous',
           content: sent['content']?.toString() ?? text,
           messageType: sent['type']?.toString() ?? 'text',
-          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
+          createdAt: ts is DateTime
+              ? (ts as DateTime).toIso8601String()
+              : ts.toString(),
           isRead: false,
         );
         setState(() {
@@ -389,12 +429,14 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
     try {
       final dio = ref.read(dioProvider);
-      await dio.delete('/idjowle/conversations/${widget.conversation.id}/messages/${message.id}');
+      await dio.delete(
+        '/idjowle/conversations/${widget.conversation.id}/messages/${message.id}',
+      );
       if (mounted) {
         setState(() => _messages.removeWhere((m) => m.id == message.id));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Message supprimé')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Message supprimé')));
       }
     } catch (e) {
       if (mounted) {
@@ -412,7 +454,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   Future<void> _editMessage(SwaMessage message) async {
     if (message.messageType != 'text') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Seuls les messages texte peuvent être modifiés')),
+        const SnackBar(
+          content: Text('Seuls les messages texte peuvent être modifiés'),
+        ),
       );
       return;
     }
@@ -428,7 +472,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           maxLines: 3,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
             child: const Text('Modifier'),
@@ -437,7 +484,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       ),
     );
 
-    if (newContent == null || newContent.isEmpty || newContent == message.content) return;
+    if (newContent == null ||
+        newContent.isEmpty ||
+        newContent == message.content)
+      return;
 
     if (message.id.startsWith('tmp_')) {
       setState(() {
@@ -502,7 +552,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       if (!serviceEnabled) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Veuillez activer la localisation GPS')),
+            const SnackBar(
+              content: Text('Veuillez activer la localisation GPS'),
+            ),
           );
         }
         return;
@@ -515,7 +567,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
         if (permission == LocationPermission.denied) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Permission de localisation refusée')),
+              const SnackBar(
+                content: Text('Permission de localisation refusée'),
+              ),
             );
           }
           return;
@@ -525,7 +579,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       if (permission == LocationPermission.deniedForever) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Permission refusée définitivement. Activez-la dans les paramètres.')),
+            const SnackBar(
+              content: Text(
+                'Permission refusée définitivement. Activez-la dans les paramètres.',
+              ),
+            ),
           );
         }
         return;
@@ -533,48 +591,60 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
       // Récupérer la position
       setState(() => _isSending = true);
-      
+
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
       );
 
       // Format: "lat,lng|adresse"
-      final locationContent = '${position.latitude},${position.longitude}|Ma position actuelle';
+      final locationContent =
+          '${position.latitude},${position.longitude}|Ma position actuelle';
 
       // Envoyer comme message texte avec type location
       final dio = ref.read(dioProvider);
       final response = await dio.post(
         '/idjowle/conversations/${widget.conversation.id}/messages',
-        data: {
-          'content': locationContent,
-          'type': 'location',
-        },
+        data: {'content': locationContent, 'type': 'location'},
       );
 
       final sent = response.data['message'] as Map<String, dynamic>?;
       if (sent != null && mounted) {
-        final ts = sent['timestamp'] ?? sent['created_at'] ?? DateTime.now().toIso8601String();
+        final ts =
+            sent['timestamp'] ??
+            sent['created_at'] ??
+            DateTime.now().toIso8601String();
         final real = SwaMessage(
-          id: sent['id']?.toString() ?? sent['_id']?.toString() ?? 'loc_${DateTime.now().millisecondsSinceEpoch}',
+          id:
+              sent['id']?.toString() ??
+              sent['_id']?.toString() ??
+              'loc_${DateTime.now().millisecondsSinceEpoch}',
           conversationId: widget.conversation.id,
           senderId: sent['sender_id']?.toString() ?? _myUserId ?? 'me',
           senderName: 'Vous',
           content: sent['content']?.toString() ?? locationContent,
           messageType: 'location',
-          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
+          createdAt: ts is DateTime
+              ? (ts as DateTime).toIso8601String()
+              : ts.toString(),
           isRead: false,
         );
         setState(() => _messages.add(real));
         _scrollToBottom();
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Position partagée'), backgroundColor: Colors.green),
+          const SnackBar(
+            content: Text('Position partagée'),
+            backgroundColor: Colors.green,
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur localisation: $e'), backgroundColor: SwaTheme.errorColor),
+          SnackBar(
+            content: Text('Erreur localisation: $e'),
+            backgroundColor: SwaTheme.errorColor,
+          ),
         );
       }
     } finally {
@@ -583,7 +653,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   }
 
   /// Envoyer un média (image, vidéo, location, audio)
-  Future<void> _sendMediaMessage(String type, File? file, String? content) async {
+  Future<void> _sendMediaMessage(
+    String type,
+    File? file,
+    String? content,
+  ) async {
     if (type == 'location') {
       await _sendLocationMessage();
       return;
@@ -601,10 +675,12 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
   /// Vérifier si l'image d'article est déjà présente dans les messages
   bool _hasItemImageMessage(String imageUrl) {
-    return _messages.any((m) =>
-        m.messageType == 'image' &&
-        m.mediaUrl != null &&
-        (m.mediaUrl == imageUrl || m.mediaUrl!.endsWith(imageUrl)));
+    return _messages.any(
+      (m) =>
+          m.messageType == 'image' &&
+          m.mediaUrl != null &&
+          (m.mediaUrl == imageUrl || m.mediaUrl!.endsWith(imageUrl)),
+    );
   }
 
   /// Envoyer l'image de la propriété comme premier message
@@ -667,7 +743,6 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     required String mediaUrl,
     String? content,
   }) async {
-
     final optimisticId = 'tmp_${DateTime.now().millisecondsSinceEpoch}';
     final dio = ref.read(dioProvider);
 
@@ -688,16 +763,15 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     try {
       final response = await dio.post(
         '/idjowle/conversations/${widget.conversation.id}/messages',
-        data: {
-          'content': content ?? '',
-          'type': type,
-          'media_url': mediaUrl,
-        },
+        data: {'content': content ?? '', 'type': type, 'media_url': mediaUrl},
       );
 
       final sent = response.data['message'] as Map<String, dynamic>?;
       if (sent != null && mounted) {
-        final ts = sent['timestamp'] ?? sent['created_at'] ?? DateTime.now().toIso8601String();
+        final ts =
+            sent['timestamp'] ??
+            sent['created_at'] ??
+            DateTime.now().toIso8601String();
         final real = SwaMessage(
           id: sent['id']?.toString() ?? sent['_id']?.toString() ?? optimisticId,
           conversationId: widget.conversation.id,
@@ -706,7 +780,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           content: sent['content']?.toString() ?? content ?? '',
           messageType: sent['type']?.toString() ?? type,
           mediaUrl: sent['media_url']?.toString() ?? mediaUrl,
-          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
+          createdAt: ts is DateTime
+              ? (ts as DateTime).toIso8601String()
+              : ts.toString(),
           isRead: false,
         );
         setState(() {
@@ -729,7 +805,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
   }
 
   /// Envoyer un média à partir de bytes (upload + message)
-  Future<void> _sendMediaBytes(String type, Uint8List? bytes, String? content) async {
+  Future<void> _sendMediaBytes(
+    String type,
+    Uint8List? bytes,
+    String? content,
+  ) async {
     if (bytes == null && type != 'audio') return;
 
     setState(() => _isSending = true);
@@ -756,7 +836,8 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     try {
       // 1. Upload du fichier (si présent)
       if (bytes != null) {
-        final filename = content ?? 'media_${DateTime.now().millisecondsSinceEpoch}';
+        final filename =
+            content ?? 'media_${DateTime.now().millisecondsSinceEpoch}';
         final ext = _extensionFromFilename(filename, type);
 
         final formData = FormData.fromMap({
@@ -793,7 +874,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
       final sent = response.data['message'] as Map<String, dynamic>?;
       if (sent != null && mounted) {
-        final ts = sent['timestamp'] ?? sent['created_at'] ?? DateTime.now().toIso8601String();
+        final ts =
+            sent['timestamp'] ??
+            sent['created_at'] ??
+            DateTime.now().toIso8601String();
         final real = SwaMessage(
           id: sent['id']?.toString() ?? sent['_id']?.toString() ?? optimisticId,
           conversationId: widget.conversation.id,
@@ -802,7 +886,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           content: sent['content']?.toString() ?? content ?? '',
           messageType: sent['type']?.toString() ?? type,
           mediaUrl: sent['media_url']?.toString() ?? mediaUrl,
-          createdAt: ts is DateTime ? (ts as DateTime).toIso8601String() : ts.toString(),
+          createdAt: ts is DateTime
+              ? (ts as DateTime).toIso8601String()
+              : ts.toString(),
           isRead: false,
         );
         setState(() {
@@ -835,18 +921,17 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
         children: [
           // En-tête avec informations de conversation
           _buildConversationHeader(),
-          
+
           // Liste des messages
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _buildMessagesList(),
           ),
-          
+
           // Contrôles d'appel (si applicable)
-          if (widget.conversation.type == 'swa_visit')
-            _buildCallControls(),
-          
+          if (widget.conversation.type == 'swa_visit') _buildCallControls(),
+
           MessageInput(
             controller: _messageController,
             onSend: _isSending ? () {} : _sendMessage,
@@ -868,17 +953,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
         children: [
           Text(
             widget.conversation.displayName,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           Text(
             widget.conversation.displaySubtitle,
-            style: TextStyle(
-              fontSize: 12,
-              color: SwaTheme.textSecondaryColor,
-            ),
+            style: TextStyle(fontSize: 12, color: SwaTheme.textSecondaryColor),
           ),
         ],
       ),
@@ -892,7 +971,7 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
             icon: const Icon(Icons.video_call),
             tooltip: 'Démarrer un appel vidéo',
           ),
-        
+
         // Bouton d'informations
         IconButton(
           onPressed: _showConversationDetails,
@@ -916,7 +995,9 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       final price = isMarket
           ? widget.conversation.marketItemPrice
           : widget.conversation.propertyPrice;
-      final fallbackIcon = isMarket ? Icons.storefront_outlined : Icons.home_outlined;
+      final fallbackIcon = isMarket
+          ? Icons.storefront_outlined
+          : Icons.home_outlined;
       return GestureDetector(
         onTap: () {
           if (isProperty && widget.conversation.propertyId != null) {
@@ -931,64 +1012,67 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           decoration: BoxDecoration(
             color: SwaTheme.primaryColor.withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: SwaTheme.primaryColor.withOpacity(0.3),
-            ),
+            border: Border.all(color: SwaTheme.primaryColor.withOpacity(0.3)),
           ),
           child: Row(
-          children: [
-            if (imageUrl != null && imageUrl.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  SwaAppConfig.mediaUrl(imageUrl),
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+            children: [
+              if (imageUrl != null && imageUrl.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    SwaAppConfig.mediaUrl(imageUrl),
                     width: 56,
                     height: 56,
-                    color: SwaTheme.backgroundColor,
-                    child: Icon(fallbackIcon, color: SwaTheme.primaryColor),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 56,
+                      height: 56,
+                      color: SwaTheme.backgroundColor,
+                      child: Icon(fallbackIcon, color: SwaTheme.primaryColor),
+                    ),
                   ),
                 ),
-              ),
-            if (imageUrl != null && imageUrl.isNotEmpty) const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title ?? (isMarket ? 'Article' : 'Propriété'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: SwaTheme.primaryColor,
-                    ),
-                  ),
-                  if (price != null)
+              if (imageUrl != null && imageUrl.isNotEmpty)
+                const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      price,
+                      title ?? (isMarket ? 'Article' : 'Propriété'),
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: SwaTheme.textSecondaryColor,
+                        fontWeight: FontWeight.w600,
+                        color: SwaTheme.primaryColor,
                       ),
                     ),
-                ],
+                    if (price != null)
+                      Text(
+                        price,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: SwaTheme.textSecondaryColor,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              onPressed: () => setState(() => _showPropertyHeader = false),
-              icon: Icon(Icons.close, color: SwaTheme.textSecondaryColor, size: 18),
-              tooltip: 'Masquer',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            ),
-          ],
+              IconButton(
+                onPressed: () => setState(() => _showPropertyHeader = false),
+                icon: Icon(
+                  Icons.close,
+                  color: SwaTheme.textSecondaryColor,
+                  size: 18,
+                ),
+                tooltip: 'Masquer',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
     if (widget.conversation.type == 'swa_visit') {
       return Container(
@@ -997,17 +1081,11 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
         decoration: BoxDecoration(
           color: Colors.green.withOpacity(0.1),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Colors.green.withOpacity(0.3),
-          ),
+          border: Border.all(color: Colors.green.withOpacity(0.3)),
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.video_call,
-              color: Colors.green,
-              size: 20,
-            ),
+            Icon(Icons.video_call, color: Colors.green, size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -1038,7 +1116,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
             ),
           ],
@@ -1056,111 +1137,125 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
     // Calculer les indices où afficher les séparateurs de date
     final dateSeparators = <int, DateTime>{};
     DateTime? lastDate;
-    
+
     for (int i = 0; i < sortedMessages.length; i++) {
       final msgDate = DateTime(
         sortedMessages[i].createdAtDateTime.year,
         sortedMessages[i].createdAtDateTime.month,
         sortedMessages[i].createdAtDateTime.day,
       );
-      
+
       if (lastDate == null || msgDate != lastDate) {
         dateSeparators[i] = msgDate;
         lastDate = msgDate;
       }
     }
 
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      itemCount: sortedMessages.length + (dateSeparators.length) + (_typingUsers.isNotEmpty ? 1 : 0),
-      itemBuilder: (context, index) {
-        // Afficher typing indicator en dernier
-        if (index >= sortedMessages.length + dateSeparators.length) {
-          if (_typingUsers.isNotEmpty) {
-            final typingUserId = _typingUsers.keys.first;
-            final userName = sortedMessages
-                .firstWhere((m) => m.senderId == typingUserId, orElse: () => sortedMessages.first)
-                .senderName;
-            return TypingIndicator(userName: userName);
-          }
-          return const SizedBox.shrink();
-        }
-
-        // Trouver le message correspondant (en tenant compte des séparateurs)
-        int messageIndex = index;
-        int separatorsBefore = 0;
-        
-        for (final sepIndex in dateSeparators.keys.toList()..sort()) {
-          if (sepIndex + separatorsBefore <= index) {
-            separatorsBefore++;
-            messageIndex--;
-          }
-        }
-
-        // Afficher séparateur de date si nécessaire
-        if (dateSeparators.containsKey(messageIndex)) {
-          return DateSeparator(date: dateSeparators[messageIndex]!);
-        }
-
-        if (messageIndex >= 0 && messageIndex < sortedMessages.length) {
-          final message = sortedMessages[messageIndex];
-          final isFromMe = _myUserId != null && message.senderId == _myUserId;
-          final reactions = _messageReactions[message.id] ?? [];
-
-          Widget messageWidget = Column(
-            crossAxisAlignment: isFromMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              GestureDetector(
-                onLongPress: () => _showReactionPicker(message.id),
-                child: MessageBubble(
-                  message: message,
-                  isFromMe: isFromMe,
-                  conversation: widget.conversation,
-                ),
-              ),
-              if (reactions.isNotEmpty)
-                MessageReactions(
-                  reactions: reactions,
-                  onReactionTap: (emoji) => _showReactionPicker(message.id),
-                  isFromMe: isFromMe,
-                ),
-            ],
-          );
-
-          if (isFromMe) {
-            messageWidget = Dismissible(
-              key: ValueKey('msg_${message.id}'),
-              direction: DismissDirection.horizontal,
-              confirmDismiss: (direction) async {
-                if (direction == DismissDirection.endToStart) {
-                  await _deleteMessage(message);
-                } else if (direction == DismissDirection.startToEnd) {
-                  await _editMessage(message);
-                }
-                return false;
-              },
-              background: Container(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.only(left: 20),
-                color: SwaTheme.primaryColor,
-                child: const Icon(Icons.edit, color: Colors.white),
-              ),
-              secondaryBackground: Container(
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.only(right: 20),
-                color: SwaTheme.errorColor,
-                child: const Icon(Icons.delete, color: Colors.white),
-              ),
-              child: messageWidget,
-            );
-          }
-
-          return messageWidget;
-        }
-
-        return const SizedBox.shrink();
+    return SwaRefreshIndicator(
+      onRefresh: () async {
+        await _loadMessages();
       },
+      child: ListView.builder(
+        controller: _scrollController,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount:
+            sortedMessages.length +
+            (dateSeparators.length) +
+            (_typingUsers.isNotEmpty ? 1 : 0),
+        itemBuilder: (context, index) {
+          // Afficher typing indicator en dernier
+          if (index >= sortedMessages.length + dateSeparators.length) {
+            if (_typingUsers.isNotEmpty) {
+              final typingUserId = _typingUsers.keys.first;
+              final userName = sortedMessages
+                  .firstWhere(
+                    (m) => m.senderId == typingUserId,
+                    orElse: () => sortedMessages.first,
+                  )
+                  .senderName;
+              return TypingIndicator(userName: userName);
+            }
+            return const SizedBox.shrink();
+          }
+
+          // Trouver le message correspondant (en tenant compte des séparateurs)
+          int messageIndex = index;
+          int separatorsBefore = 0;
+
+          for (final sepIndex in dateSeparators.keys.toList()..sort()) {
+            if (sepIndex + separatorsBefore <= index) {
+              separatorsBefore++;
+              messageIndex--;
+            }
+          }
+
+          // Afficher séparateur de date si nécessaire
+          if (dateSeparators.containsKey(messageIndex)) {
+            return DateSeparator(date: dateSeparators[messageIndex]!);
+          }
+
+          if (messageIndex >= 0 && messageIndex < sortedMessages.length) {
+            final message = sortedMessages[messageIndex];
+            final isFromMe = _myUserId != null && message.senderId == _myUserId;
+            final reactions = _messageReactions[message.id] ?? [];
+
+            Widget messageWidget = Column(
+              crossAxisAlignment: isFromMe
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  onLongPress: () => _showReactionPicker(message.id),
+                  child: MessageBubble(
+                    message: message,
+                    isFromMe: isFromMe,
+                    conversation: widget.conversation,
+                  ),
+                ),
+                if (reactions.isNotEmpty)
+                  MessageReactions(
+                    reactions: reactions,
+                    onReactionTap: (emoji) => _showReactionPicker(message.id),
+                    isFromMe: isFromMe,
+                  ),
+              ],
+            );
+
+            if (isFromMe) {
+              messageWidget = Dismissible(
+                key: ValueKey('msg_${message.id}'),
+                direction: DismissDirection.horizontal,
+                confirmDismiss: (direction) async {
+                  if (direction == DismissDirection.endToStart) {
+                    await _deleteMessage(message);
+                  } else if (direction == DismissDirection.startToEnd) {
+                    await _editMessage(message);
+                  }
+                  return false;
+                },
+                background: Container(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.only(left: 20),
+                  color: SwaTheme.primaryColor,
+                  child: const Icon(Icons.edit, color: Colors.white),
+                ),
+                secondaryBackground: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  color: SwaTheme.errorColor,
+                  child: const Icon(Icons.delete, color: Colors.white),
+                ),
+                child: messageWidget,
+              );
+            }
+
+            return messageWidget;
+          }
+
+          return const SizedBox.shrink();
+        },
+      ),
     );
   }
 
@@ -1177,13 +1272,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
               _messageReactions[messageId]!.add(emoji);
             }
           });
-          
+
           // Envoyer au backend via WebSocket
           final wsService = ref.read(swaChatWebSocketServiceProvider);
-          wsService.sendMessage(
-            type: 'reaction',
-            content: emoji,
-          );
+          wsService.sendMessage(type: 'reaction', content: emoji);
         },
       ),
     );
@@ -1221,10 +1313,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
 
   Future<void> _startVideoCall() async {
     setState(() => _isInCall = true);
-    
+
     try {
       final dio = ref.read(dioProvider);
-      
+
       // 1. Récupérer ou créer la session de visite IDJOWLÊ
       final response = await dio.post(
         '/swa/idjowle/visits/start',
@@ -1234,16 +1326,16 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
           'participant_ids': [widget.conversation.participantId, _myUserId],
         },
       );
-      
+
       if (response.statusCode != 200 || response.data['call_url'] == null) {
         throw Exception('Impossible de démarrer la visite');
       }
-      
+
       final callUrl = response.data['call_url'] as String;
       final callId = response.data['call_id']?.toString();
-      
+
       _logger.i('Visite IDJOWLÊ démarrée: $callId');
-      
+
       // 2. Ouvrir l'URL de l'appel dans une WebView ou navigateur
       final uri = Uri.parse(callUrl);
       if (await canLaunchUrl(uri)) {
@@ -1251,7 +1343,6 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
       } else {
         throw Exception('Impossible d\'ouvrir l\'appel vidéo');
       }
-      
     } catch (e) {
       _logger.e('Erreur démarrage appel vidéo: $e');
       if (mounted) {
@@ -1287,20 +1378,37 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
             message: 'Agent sans abonnement Pro',
             child: IconButton(
               onPressed: null,
-              icon: Icon(Icons.videocam_off, color: SwaTheme.textSecondaryColor),
+              icon: Icon(
+                Icons.videocam_off,
+                color: SwaTheme.textSecondaryColor,
+              ),
             ),
           );
         }
         if (_pendingVisitId != null) {
           return _isRequestingVisit
               ? const SizedBox(
-                  width: 36, height: 36,
-                  child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(strokeWidth: 2)),
+                  width: 36,
+                  height: 36,
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 )
               : TextButton.icon(
                   onPressed: _onAccepter,
-                  icon: const Icon(Icons.check_circle, size: 18, color: Colors.green),
-                  label: const Text('Accepter', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
+                  icon: const Icon(
+                    Icons.check_circle,
+                    size: 18,
+                    color: Colors.green,
+                  ),
+                  label: const Text(
+                    'Accepter',
+                    style: TextStyle(
+                      color: Colors.green,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 );
         }
         return Tooltip(
@@ -1330,7 +1438,10 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
             if (widget.conversation.agentName != null)
               _buildDetailRow('Agent', widget.conversation.agentName!),
             _buildDetailRow('Messages', '${_messages.length}'),
-            _buildDetailRow('Créée le', widget.conversation.createdAtDateTime.toString().split(' ')[0]),
+            _buildDetailRow(
+              'Créée le',
+              widget.conversation.createdAtDateTime.toString().split(' ')[0],
+            ),
           ],
         ),
         actions: [
@@ -1355,9 +1466,7 @@ class _SwaChatPageState extends ConsumerState<SwaChatPage> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          Expanded(
-            child: Text(value),
-          ),
+          Expanded(child: Text(value)),
         ],
       ),
     );

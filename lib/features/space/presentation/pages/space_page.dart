@@ -8,16 +8,13 @@ import '../../../../core/providers/swa_providers.dart';
 import '../../../../core/config/swa_environment.dart';
 import '../widgets/visite_en_ligne_sheet.dart';
 import '../../../../core/widgets/agent_online_badge.dart';
+import '../../../../core/widgets/swa_refresh_indicator.dart';
 
 class SpacePage extends ConsumerWidget {
   final String agentId;
   final String? highlightPropertyId;
 
-  const SpacePage({
-    super.key,
-    required this.agentId,
-    this.highlightPropertyId,
-  });
+  const SpacePage({super.key, required this.agentId, this.highlightPropertyId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,59 +32,90 @@ class SpacePage extends ConsumerWidget {
           onPressed: () => context.pop(),
         ),
       ),
-      body: agentAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _buildErrorState(context, ref, e.toString()),
-        data: (agentMap) {
-          Agent? agent;
-          if (agentMap != null) {
-            try { agent = Agent.fromJson(agentMap); } catch (_) {}
+      body: SwaRefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(swaAgentByIdProvider(agentId));
+          ref.invalidate(swaPropertiesProvider);
+          if (highlightPropertyId != null && highlightPropertyId!.isNotEmpty) {
+            ref.invalidate(swaPropertyProvider(highlightPropertyId!));
           }
+        },
+        child: agentAsync.when(
+          loading: () =>
+              _scrollable(const Center(child: CircularProgressIndicator())),
+          error: (e, _) =>
+              _scrollable(_buildErrorState(context, ref, e.toString())),
+          data: (agentMap) {
+            Agent? agent;
+            if (agentMap != null) {
+              try {
+                agent = Agent.fromJson(agentMap);
+              } catch (_) {}
+            }
 
-          // Les biens sont stockés avec agent_id = user_id de l'agent.
-          // On utilise user_id s'il est disponible, sinon agentId en fallback.
-          final filterAgentId = (agentMap != null &&
-                  agentMap['user_id'] != null &&
-                  (agentMap['user_id'] as String).isNotEmpty)
-              ? agentMap['user_id'] as String
-              : agentId;
+            // Les biens sont stockés avec agent_id = user_id de l'agent.
+            // On utilise user_id s'il est disponible, sinon agentId en fallback.
+            final filterAgentId =
+                (agentMap != null &&
+                    agentMap['user_id'] != null &&
+                    (agentMap['user_id'] as String).isNotEmpty)
+                ? agentMap['user_id'] as String
+                : agentId;
 
-          final propertiesAsync = ref.watch(swaPropertiesProvider(
-            PropertySearchParams(agentId: filterAgentId),
-          ));
+            final propertiesAsync = ref.watch(
+              swaPropertiesProvider(
+                PropertySearchParams(agentId: filterAgentId),
+              ),
+            );
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildAgentCard(context, agent),
-                const SizedBox(height: 24),
-                if (highlightPropertyId != null && highlightPropertyId!.isNotEmpty) ...[
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildAgentCard(context, agent),
+                  const SizedBox(height: 24),
+                  if (highlightPropertyId != null &&
+                      highlightPropertyId!.isNotEmpty) ...[
+                    Text(
+                      'Bien sélectionné',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: SwaTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHighlightedProperty(context, ref),
+                    const SizedBox(height: 24),
+                  ],
                   Text(
-                    'Bien sélectionné',
+                    'Biens de cet espace',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: SwaTheme.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _buildHighlightedProperty(context, ref),
-                  const SizedBox(height: 24),
+                  _buildPropertiesList(context, ref, propertiesAsync),
                 ],
-                Text(
-                  'Biens de cet espace',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: SwaTheme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildPropertiesList(context, ref, propertiesAsync),
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Rend un état non-scrollable compatible avec le pull-to-refresh.
+  Widget _scrollable(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: child,
+        ),
       ),
     );
   }
@@ -99,7 +127,11 @@ class SpacePage extends ConsumerWidget {
         children: [
           Icon(Icons.error_outline, size: 64, color: SwaTheme.textTertiary),
           const SizedBox(height: 16),
-          Text(msg, style: TextStyle(color: SwaTheme.textSecondary), textAlign: TextAlign.center),
+          Text(
+            msg,
+            style: TextStyle(color: SwaTheme.textSecondary),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () => ref.invalidate(swaAgentByIdProvider(agentId)),
@@ -135,11 +167,16 @@ class SpacePage extends ConsumerWidget {
                   CircleAvatar(
                     radius: 36,
                     backgroundColor: SwaTheme.primary.withOpacity(0.15),
-                    backgroundImage: (agent?.avatar != null && agent!.avatar!.isNotEmpty)
+                    backgroundImage:
+                        (agent?.avatar != null && agent!.avatar!.isNotEmpty)
                         ? NetworkImage(SwaAppConfig.mediaUrl(agent.avatar!))
                         : null,
                     child: (agent?.avatar == null || agent!.avatar!.isEmpty)
-                        ? Icon(Icons.business_rounded, size: 36, color: SwaTheme.primary)
+                        ? Icon(
+                            Icons.business_rounded,
+                            size: 36,
+                            color: SwaTheme.primary,
+                          )
                         : null,
                   ),
                   if (agent != null)
@@ -187,33 +224,52 @@ class SpacePage extends ConsumerWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                Icon(Icons.phone_outlined, size: 16, color: SwaTheme.textSecondary),
+                Icon(
+                  Icons.phone_outlined,
+                  size: 16,
+                  color: SwaTheme.textSecondary,
+                ),
                 const SizedBox(width: 8),
-                Text(agent.phone, style: TextStyle(color: SwaTheme.textSecondary, fontSize: 14)),
+                Text(
+                  agent.phone,
+                  style: TextStyle(color: SwaTheme.textSecondary, fontSize: 14),
+                ),
               ],
             ),
           ],
-          if (agent?.specializations != null && agent!.specializations.isNotEmpty) ...[
+          if (agent?.specializations != null &&
+              agent!.specializations.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 4,
-              children: agent.specializations.map((s) => Chip(
-                label: Text(s, style: const TextStyle(fontSize: 11)),
-                backgroundColor: SwaTheme.primary.withOpacity(0.08),
-                side: BorderSide.none,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              )).toList(),
+              children: agent.specializations
+                  .map(
+                    (s) => Chip(
+                      label: Text(s, style: const TextStyle(fontSize: 11)),
+                      backgroundColor: SwaTheme.primary.withOpacity(0.08),
+                      side: BorderSide.none,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                  )
+                  .toList(),
             ),
           ],
           const SizedBox(height: 16),
           Row(
             children: [
-              _buildStatChip(Icons.home_work_outlined, '${agent?.totalProperties ?? 0}', 'biens'),
+              _buildStatChip(
+                Icons.home_work_outlined,
+                '${agent?.totalProperties ?? 0}',
+                'biens',
+              ),
               const SizedBox(width: 12),
               if (agent?.isVerified == true)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: SwaTheme.success.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -223,7 +279,14 @@ class SpacePage extends ConsumerWidget {
                     children: [
                       Icon(Icons.verified, size: 14, color: SwaTheme.success),
                       const SizedBox(width: 4),
-                      Text('Vérifié', style: TextStyle(fontSize: 12, color: SwaTheme.success, fontWeight: FontWeight.w600)),
+                      Text(
+                        'Vérifié',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SwaTheme.success,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -246,7 +309,14 @@ class SpacePage extends ConsumerWidget {
         children: [
           Icon(icon, size: 14, color: SwaTheme.primary),
           const SizedBox(width: 6),
-          Text('$value $label', style: TextStyle(fontSize: 12, color: SwaTheme.primary, fontWeight: FontWeight.w600)),
+          Text(
+            '$value $label',
+            style: TextStyle(
+              fontSize: 12,
+              color: SwaTheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -263,7 +333,10 @@ class SpacePage extends ConsumerWidget {
           decoration: BoxDecoration(
             color: SwaTheme.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: SwaTheme.primary.withOpacity(0.3), width: 2),
+            border: Border.all(
+              color: SwaTheme.primary.withOpacity(0.3),
+              width: 2,
+            ),
             boxShadow: SwaTheme.cardShadow,
           ),
           child: Column(
@@ -271,7 +344,9 @@ class SpacePage extends ConsumerWidget {
             children: [
               if (property.images.isNotEmpty)
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(14),
+                  ),
                   child: Image.network(
                     SwaAppConfig.mediaUrl(property.images.first),
                     height: 180,
@@ -280,7 +355,11 @@ class SpacePage extends ConsumerWidget {
                     errorBuilder: (_, __, ___) => Container(
                       height: 180,
                       color: SwaTheme.surfaceVariant,
-                      child: Icon(Icons.home_rounded, size: 60, color: SwaTheme.textTertiary),
+                      child: Icon(
+                        Icons.home_rounded,
+                        size: 60,
+                        color: SwaTheme.textTertiary,
+                      ),
                     ),
                   ),
                 ),
@@ -289,19 +368,53 @@ class SpacePage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(property.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SwaTheme.textPrimary)),
+                    Text(
+                      property.title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: SwaTheme.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(property.formattedPrice, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: SwaTheme.primary)),
+                    Text(
+                      property.formattedPrice,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: SwaTheme.primary,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(Icons.bed_outlined, size: 14, color: SwaTheme.textSecondary),
+                        Icon(
+                          Icons.bed_outlined,
+                          size: 14,
+                          color: SwaTheme.textSecondary,
+                        ),
                         const SizedBox(width: 4),
-                        Text('${property.bedrooms}', style: TextStyle(fontSize: 12, color: SwaTheme.textSecondary)),
+                        Text(
+                          '${property.bedrooms}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: SwaTheme.textSecondary,
+                          ),
+                        ),
                         const SizedBox(width: 12),
-                        Icon(Icons.square_foot, size: 14, color: SwaTheme.textSecondary),
+                        Icon(
+                          Icons.square_foot,
+                          size: 14,
+                          color: SwaTheme.textSecondary,
+                        ),
                         const SizedBox(width: 4),
-                        Text('${property.area.toInt()}m²', style: TextStyle(fontSize: 12, color: SwaTheme.textSecondary)),
+                        Text(
+                          '${property.area.toInt()}m²',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: SwaTheme.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -309,7 +422,8 @@ class SpacePage extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => context.go('/property/${property.id}'),
+                            onPressed: () =>
+                                context.go('/property/${property.id}'),
                             icon: const Icon(Icons.info_outline, size: 16),
                             label: const Text('Détails'),
                             style: OutlinedButton.styleFrom(
@@ -337,11 +451,23 @@ class SpacePage extends ConsumerWidget {
     );
   }
 
-  Widget _buildPropertiesList(BuildContext context, WidgetRef ref, AsyncValue<List<Property>> propertiesAsync) {
+  Widget _buildPropertiesList(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<Property>> propertiesAsync,
+  ) {
     return propertiesAsync.when(
-      loading: () => const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
+      loading: () => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(),
+        ),
+      ),
       error: (e, _) => Center(
-        child: Text('Erreur: $e', style: TextStyle(color: SwaTheme.textSecondary)),
+        child: Text(
+          'Erreur: $e',
+          style: TextStyle(color: SwaTheme.textSecondary),
+        ),
       ),
       data: (properties) {
         final filtered = highlightPropertyId != null
@@ -353,9 +479,16 @@ class SpacePage extends ConsumerWidget {
               padding: const EdgeInsets.all(32),
               child: Column(
                 children: [
-                  Icon(Icons.home_work_outlined, size: 48, color: SwaTheme.textTertiary),
+                  Icon(
+                    Icons.home_work_outlined,
+                    size: 48,
+                    color: SwaTheme.textTertiary,
+                  ),
                   const SizedBox(height: 12),
-                  Text('Aucun autre bien disponible', style: TextStyle(color: SwaTheme.textSecondary)),
+                  Text(
+                    'Aucun autre bien disponible',
+                    style: TextStyle(color: SwaTheme.textSecondary),
+                  ),
                 ],
               ),
             ),
@@ -366,7 +499,8 @@ class SpacePage extends ConsumerWidget {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: filtered.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (context, index) => _buildPropertyTile(context, filtered[index]),
+          itemBuilder: (context, index) =>
+              _buildPropertyTile(context, filtered[index]),
         );
       },
     );
@@ -384,7 +518,9 @@ class SpacePage extends ConsumerWidget {
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(12),
+              ),
               child: property.images.isNotEmpty
                   ? Image.network(
                       SwaAppConfig.mediaUrl(property.images.first),
@@ -392,36 +528,72 @@ class SpacePage extends ConsumerWidget {
                       height: 90,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
-                        width: 100, height: 90,
+                        width: 100,
+                        height: 90,
                         color: SwaTheme.surfaceVariant,
-                        child: Icon(Icons.home_outlined, color: SwaTheme.textTertiary),
+                        child: Icon(
+                          Icons.home_outlined,
+                          color: SwaTheme.textTertiary,
+                        ),
                       ),
                     )
                   : Container(
-                      width: 100, height: 90,
+                      width: 100,
+                      height: 90,
                       color: SwaTheme.surfaceVariant,
-                      child: Icon(Icons.home_outlined, color: SwaTheme.textTertiary),
+                      child: Icon(
+                        Icons.home_outlined,
+                        color: SwaTheme.textTertiary,
+                      ),
                     ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 4,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(property.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: SwaTheme.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      property.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: SwaTheme.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 4),
-                    Text(property.formattedPrice, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: SwaTheme.primary)),
+                    Text(
+                      property.formattedPrice,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: SwaTheme.primary,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Icon(Icons.location_on_outlined, size: 11, color: SwaTheme.textTertiary),
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 11,
+                          color: SwaTheme.textTertiary,
+                        ),
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
-                            property.location.city.isNotEmpty ? property.location.city : property.location.address,
-                            style: TextStyle(fontSize: 11, color: SwaTheme.textTertiary),
+                            property.location.city.isNotEmpty
+                                ? property.location.city
+                                : property.location.address,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: SwaTheme.textTertiary,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -467,15 +639,25 @@ class _VisiteEnLigneButton extends ConsumerWidget {
     return livePermissionAsync.when(
       loading: () => ElevatedButton.icon(
         onPressed: null,
-        icon: const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+        icon: const SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+        ),
         label: const Text('Visite en ligne'),
-        style: ElevatedButton.styleFrom(backgroundColor: SwaTheme.primary, foregroundColor: Colors.white),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: SwaTheme.primary,
+          foregroundColor: Colors.white,
+        ),
       ),
       error: (_, __) => ElevatedButton.icon(
         onPressed: null,
         icon: const Icon(Icons.videocam_off, size: 16),
         label: const Text('Visite en ligne'),
-        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[300], foregroundColor: Colors.grey[600]),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.grey[300],
+          foregroundColor: Colors.grey[600],
+        ),
       ),
       data: (livePerm) {
         if (!livePerm.hasPermission) {
@@ -483,7 +665,11 @@ class _VisiteEnLigneButton extends ConsumerWidget {
             message: 'Permission live requise — contactez votre superviseur',
             child: ElevatedButton.icon(
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Vous n\'avez pas la permission de faire des visites live.')),
+                const SnackBar(
+                  content: Text(
+                    'Vous n\'avez pas la permission de faire des visites live.',
+                  ),
+                ),
               ),
               icon: const Icon(Icons.videocam_off, size: 16),
               label: const Text('Visite en ligne'),
@@ -494,9 +680,13 @@ class _VisiteEnLigneButton extends ConsumerWidget {
             ),
           );
         }
-        
+
         return ElevatedButton.icon(
-          onPressed: () => showVisiteEnLigneSheet(context, propertyId: propertyId, agentId: agentId),
+          onPressed: () => showVisiteEnLigneSheet(
+            context,
+            propertyId: propertyId,
+            agentId: agentId,
+          ),
           icon: const Icon(Icons.videocam_outlined, size: 16),
           label: const Text('Visite en ligne'),
           style: ElevatedButton.styleFrom(

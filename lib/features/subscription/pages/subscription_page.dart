@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../../core/theme/swa_theme.dart';
 import '../../../core/providers/swa_providers.dart';
+import '../../../core/widgets/swa_refresh_indicator.dart';
 
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
@@ -49,10 +50,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     try {
       // Utiliser Sika Emoney pour créer l'abonnement
       final dio = ref.read(dioProvider);
-      final response = await dio.post('/swa/subscriptions/subscribe', data: {
-        'plan_id': planId,
-        'payment_method': _selectedMethod,
-      });
+      final response = await dio.post(
+        '/swa/subscriptions/subscribe',
+        data: {'plan_id': planId, 'payment_method': _selectedMethod},
+      );
 
       if (!mounted) return;
 
@@ -83,7 +84,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     return Scaffold(
       backgroundColor: SwaTheme.background,
       appBar: AppBar(
-        title: const Text('Abonnement Sika Emoney', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Abonnement Sika Emoney',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         centerTitle: true,
         backgroundColor: SwaTheme.surface,
         elevation: 0,
@@ -98,12 +102,18 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildPlansTab(plansAsync, mySubAsync),
-          _buildStatisticsTab(mySubAsync),
-        ],
+      body: SwaRefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(swaMySubscriptionProvider);
+          ref.invalidate(swaSubscriptionPlansProvider);
+        },
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildPlansTab(plansAsync, mySubAsync),
+            _buildStatisticsTab(mySubAsync),
+          ],
+        ),
       ),
     );
   }
@@ -114,7 +124,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       error: (_, __) => const Center(child: Text('Erreur de chargement')),
       data: (activeSub) => plansAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(child: Text('Impossible de charger les plans')),
+        error: (_, __) =>
+            const Center(child: Text('Impossible de charger les plans')),
         data: (plans) {
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -122,19 +133,24 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (activeSub != null)
-                  _ActiveSubCard(sub: activeSub, onCancel: () => _cancelSubscription()),
+                  _ActiveSubCard(
+                    sub: activeSub,
+                    onCancel: () => _cancelSubscription(),
+                  ),
                 const SizedBox(height: 16),
                 _buildPaymentMethodSelector(),
                 const SizedBox(height: 16),
-                ...plans.map((plan) => Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: _PlanCard(
-                    plan: plan,
-                    isActive: activeSub?.planId == plan.planId,
-                    loading: _loading,
-                    onSubscribe: () => _subscribe(plan.planId),
+                ...plans.map(
+                  (plan) => Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _PlanCard(
+                      plan: plan,
+                      isActive: activeSub?.planId == plan.planId,
+                      loading: _loading,
+                      onSubscribe: () => _subscribe(plan.planId),
+                    ),
                   ),
-                )),
+                ),
               ],
             ),
           );
@@ -149,14 +165,25 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       error: (_, __) => const Center(child: Text('Erreur de chargement')),
       data: (activeSub) {
         if (activeSub == null) {
-          return const Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.subscriptions, size: 64, color: Colors.grey),
-                SizedBox(height: 16),
-                Text('Aucun abonnement actif', style: TextStyle(fontSize: 18, color: Colors.grey)),
-              ],
+          return LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: const Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.subscriptions, size: 64, color: Colors.grey),
+                      SizedBox(height: 16),
+                      Text(
+                        'Aucun abonnement actif',
+                        style: TextStyle(fontSize: 18, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           );
         }
@@ -192,17 +219,36 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Revenus ce mois', style: TextStyle(color: Colors.white, fontSize: 14)),
+          const Text(
+            'Revenus ce mois',
+            style: TextStyle(color: Colors.white, fontSize: 14),
+          ),
           const SizedBox(height: 8),
-          const Text('125,000 XOF', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+          const Text(
+            '125,000 XOF',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
               const Icon(Icons.trending_up, color: Colors.white, size: 16),
               const SizedBox(width: 4),
-              const Text('+15%', style: TextStyle(color: Colors.white, fontSize: 12)),
+              const Text(
+                '+15%',
+                style: TextStyle(color: Colors.white, fontSize: 12),
+              ),
               const SizedBox(width: 8),
-              Text('vs mois dernier', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12)),
+              Text(
+                'vs mois dernier',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.8),
+                  fontSize: 12,
+                ),
+              ),
             ],
           ),
         ],
@@ -220,7 +266,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Utilisation Live', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const Text(
+            'Utilisation Live',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 16),
           SizedBox(
             height: 200,
@@ -250,7 +299,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ),
           ),
           const SizedBox(height: 8),
-          const Text('Minutes live par jour', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          const Text(
+            'Minutes live par jour',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
         ],
       ),
     );
@@ -266,7 +318,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Détails de l\'abonnement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const Text(
+            'Détails de l\'abonnement',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 16),
           _buildDetailRow('Plan', activeSub.planName ?? 'Standard'),
           _buildDetailRow('Statut', activeSub.status ?? 'Actif'),
@@ -308,7 +363,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         title: const Text('Annuler l\'abonnement'),
         content: const Text('Votre abonnement sera annulé immédiatement.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Non')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Non'),
+          ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(backgroundColor: SwaTheme.error),
@@ -323,7 +381,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       await swaCancelSubscription(ref);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Abonnement annulé'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('Abonnement annulé'),
+          backgroundColor: Colors.orange,
+        ),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -334,7 +395,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Mode de paiement', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        const Text(
+          'Mode de paiement',
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        ),
         const SizedBox(height: 8),
         Row(
           children: _methods.map((m) {
@@ -343,23 +407,43 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: GestureDetector(
-                  onTap: () => setState(() => _selectedMethod = m['id'] as String),
+                  onTap: () =>
+                      setState(() => _selectedMethod = m['id'] as String),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
-                      color: selected ? SwaTheme.primary.withOpacity(0.08) : SwaTheme.surface,
+                      color: selected
+                          ? SwaTheme.primary.withOpacity(0.08)
+                          : SwaTheme.surface,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: selected ? SwaTheme.primary : Colors.grey.shade200,
+                        color: selected
+                            ? SwaTheme.primary
+                            : Colors.grey.shade200,
                         width: selected ? 2 : 1,
                       ),
                     ),
                     child: Column(
                       children: [
-                        Icon(m['icon'] as IconData, color: selected ? SwaTheme.primary : SwaTheme.textSecondary, size: 18),
+                        Icon(
+                          m['icon'] as IconData,
+                          color: selected
+                              ? SwaTheme.primary
+                              : SwaTheme.textSecondary,
+                          size: 18,
+                        ),
                         const SizedBox(height: 3),
-                        Text(m['label'] as String, style: TextStyle(fontSize: 9, color: selected ? SwaTheme.primary : SwaTheme.textSecondary, fontWeight: FontWeight.w600)),
+                        Text(
+                          m['label'] as String,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: selected
+                                ? SwaTheme.primary
+                                : SwaTheme.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -388,7 +472,8 @@ class _ActiveSubCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [SwaTheme.success, SwaTheme.success.withOpacity(0.75)],
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -399,18 +484,36 @@ class _ActiveSubCard extends StatelessWidget {
             children: [
               Icon(Icons.check_circle, color: Colors.white, size: 22),
               SizedBox(width: 8),
-              Text('Plan actif', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+              Text(
+                'Plan actif',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          Text(sub.planName ?? 'Standard', style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 13)),
+          Text(
+            sub.planName ?? 'Standard',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.9),
+              fontSize: 13,
+            ),
+          ),
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: onCancel,
-              style: TextButton.styleFrom(foregroundColor: Colors.white.withOpacity(0.85)),
-              child: const Text('Annuler l\'abonnement', style: TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white.withOpacity(0.85),
+              ),
+              child: const Text(
+                'Annuler l\'abonnement',
+                style: TextStyle(fontSize: 12),
+              ),
             ),
           ),
         ],
@@ -427,7 +530,12 @@ class _PlanCard extends StatelessWidget {
   final bool loading;
   final VoidCallback onSubscribe;
 
-  const _PlanCard({required this.plan, required this.isActive, required this.loading, required this.onSubscribe});
+  const _PlanCard({
+    required this.plan,
+    required this.isActive,
+    required this.loading,
+    required this.onSubscribe,
+  });
 
   Color get _color {
     final planId = plan.planId ?? '';
@@ -442,8 +550,17 @@ class _PlanCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: SwaTheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isActive ? _color : Colors.grey.shade200, width: isActive ? 2 : 1),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))],
+        border: Border.all(
+          color: isActive ? _color : Colors.grey.shade200,
+          width: isActive ? 2 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -451,20 +568,50 @@ class _PlanCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: BoxDecoration(
               color: _color.withOpacity(0.07),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(15),
+              ),
             ),
             child: Row(
               children: [
-                Icon(plan.planId?.contains('infinite') == true ? Icons.all_inclusive : plan.planId?.contains('pro') == true ? Icons.star : Icons.home, color: _color, size: 22),
+                Icon(
+                  plan.planId?.contains('infinite') == true
+                      ? Icons.all_inclusive
+                      : plan.planId?.contains('pro') == true
+                      ? Icons.star
+                      : Icons.home,
+                  color: _color,
+                  size: 22,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(plan.name ?? 'Standard', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: _color)),
+                  child: Text(
+                    plan.name ?? 'Standard',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                      color: _color,
+                    ),
+                  ),
                 ),
                 if (isActive)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: _color, borderRadius: BorderRadius.circular(20)),
-                    child: const Text('Actif', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _color,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Actif',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -477,26 +624,51 @@ class _PlanCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('${plan.priceMonthly ?? 0}', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: SwaTheme.textPrimary)),
+                    Text(
+                      '${plan.priceMonthly ?? 0}',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: SwaTheme.textPrimary,
+                      ),
+                    ),
                     const SizedBox(width: 4),
                     const Padding(
                       padding: EdgeInsets.only(bottom: 4),
-                      child: Text('XOF/mois', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                      child: Text(
+                        'XOF/mois',
+                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
-                ...(plan.features as List<dynamic> ?? []).map((f) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.check_circle_outline, color: _color, size: 16),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(f.toString(), style: const TextStyle(fontSize: 13, color: Colors.grey, height: 1.4))),
-                    ],
+                ...(plan.features as List<dynamic> ?? []).map(
+                  (f) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: _color,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            f.toString(),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                )),
+                ),
                 const SizedBox(height: 16),
                 if (!isActive)
                   SizedBox(
@@ -509,8 +681,18 @@ class _PlanCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: loading
-                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('S\'abonner', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'S\'abonner',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
                     ),
                   ),
               ],
