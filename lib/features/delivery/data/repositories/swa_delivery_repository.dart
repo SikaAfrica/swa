@@ -86,8 +86,10 @@ class SwaDeliveryRepository {
     try {
       _logger.i('Récupération livraisons actives');
       final deliveriesData = await _remoteDataSource.getActiveDeliveries();
-      return deliveriesData['deliveries']
-          .map((data) => SwaDelivery.fromJson(data))
+      final raw = deliveriesData['deliveries'] as List? ?? const [];
+      return raw
+          .map<SwaDelivery>(
+              (data) => SwaDelivery.fromJson(Map<String, dynamic>.from(data as Map)))
           .toList();
     } catch (e) {
       _logger.e('Erreur récupération livraisons actives: $e');
@@ -108,8 +110,10 @@ class SwaDeliveryRepository {
         limit: limit,
         status: status,
       );
-      return deliveriesData['deliveries']
-          .map((data) => SwaDelivery.fromJson(data))
+      final raw = deliveriesData['deliveries'] as List? ?? const [];
+      return raw
+          .map<SwaDelivery>(
+              (data) => SwaDelivery.fromJson(Map<String, dynamic>.from(data as Map)))
           .toList();
     } catch (e) {
       _logger.e('Erreur récupération historique livraisons: $e');

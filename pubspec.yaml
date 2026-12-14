@@ -1,4 +1,4 @@
-name: swa
+﻿name: swa
 description: "SWA - Immobilier Intelligent - Application Flutter satellite pour l'écosystème SIKA"
 publish_to: 'none'
 
@@ -62,14 +62,14 @@ dependencies:
   file_picker: ^8.0.0+1
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
-  web_socket_channel: ^2.4.5
+  web_socket_channel: ^3.0.3
   logger: ^2.0.2
   share_plus: ^7.2.1
   
   # Firebase - Notifications Push
-  firebase_core: ^2.24.2
-  firebase_messaging: ^14.7.10
-  flutter_local_notifications: ^17.2.2
+  firebase_core: ^3.13.0
+  firebase_messaging: ^15.2.5
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:

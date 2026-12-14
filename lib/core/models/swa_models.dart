@@ -448,6 +448,10 @@ class Visit {
   final DateTime scheduledDate;
   final String status;
   final String? notes;
+  @JsonKey(name: 'keys_delivery_status')
+  final String? keysDeliveryStatus;
+  @JsonKey(name: 'keys_delivery_updated_at')
+  final String? keysDeliveryUpdatedAt;
   @JsonKey(name: 'created_at')
   final DateTime? createdAt;
   @JsonKey(name: 'updated_at')
@@ -461,6 +465,8 @@ class Visit {
     this.agentId,
     required this.status,
     this.notes,
+    this.keysDeliveryStatus,
+    this.keysDeliveryUpdatedAt,
     this.createdAt,
     this.updatedAt,
   });
@@ -477,6 +483,8 @@ class Visit {
     DateTime? scheduledDate,
     String? status,
     String? notes,
+    String? keysDeliveryStatus,
+    String? keysDeliveryUpdatedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -488,6 +496,9 @@ class Visit {
       agentId: agentId ?? this.agentId,
       status: status ?? this.status,
       notes: notes ?? this.notes,
+      keysDeliveryStatus: keysDeliveryStatus ?? this.keysDeliveryStatus,
+      keysDeliveryUpdatedAt:
+          keysDeliveryUpdatedAt ?? this.keysDeliveryUpdatedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -496,10 +507,24 @@ class Visit {
   String get statusLabel {
     switch (status) {
       case 'scheduled': return 'Programmée';
+      case 'confirmed': return 'Confirmée';
       case 'completed': return 'Terminée';
       case 'cancelled': return 'Annulée';
       case 'rescheduled': return 'Reprogrammée';
       default: return 'Inconnue';
+    }
+  }
+
+  String? get keysDeliveryStatusLabel {
+    switch (keysDeliveryStatus) {
+      case 'pending': return 'En attente';
+      case 'assigned': return 'Livreur assigné';
+      case 'picked_up': return 'Clés récupérées';
+      case 'in_transit': return 'Clés en route';
+      case 'delivered': return 'Clés livrées';
+      case 'failed': return 'Livraison échouée';
+      case 'cancelled': return 'Annulé';
+      default: return keysDeliveryStatus;
     }
   }
 }

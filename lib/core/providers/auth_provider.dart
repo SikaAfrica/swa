@@ -1,6 +1,7 @@
-import 'package:app_links/app_links.dart';
+﻿import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/push_token_service.dart';
 import '../services/swa_auth_service.dart';
 import '../services/sika_sso_service.dart';
 import '../services/api_service.dart';
@@ -126,6 +127,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         user: user,
         error: null,
       );
+      PushTokenService.syncToken();
     } catch (e) {
       state = state.copyWith(
         isAuthenticated: false,

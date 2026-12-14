@@ -314,6 +314,8 @@ Visit _$VisitFromJson(Map<String, dynamic> json) => Visit(
       agentId: json['agent_id'] as String?,
       status: json['status'] as String,
       notes: json['notes'] as String?,
+      keysDeliveryStatus: json['keys_delivery_status']?.toString(),
+      keysDeliveryUpdatedAt: json['keys_delivery_updated_at']?.toString(),
       createdAt: json['created_at'] == null
           ? null
           : DateTime.parse(json['created_at'] as String),
@@ -330,6 +332,8 @@ Map<String, dynamic> _$VisitToJson(Visit instance) => <String, dynamic>{
       'scheduled_date': instance.scheduledDate.toIso8601String(),
       'status': instance.status,
       'notes': instance.notes,
+      'keys_delivery_status': instance.keysDeliveryStatus,
+      'keys_delivery_updated_at': instance.keysDeliveryUpdatedAt,
       'created_at': instance.createdAt?.toIso8601String(),
       'updated_at': instance.updatedAt?.toIso8601String(),
     };

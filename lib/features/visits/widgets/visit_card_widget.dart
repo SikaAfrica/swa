@@ -34,6 +34,10 @@ class VisitCardWidget extends StatelessWidget {
           _buildPropertyInfo(),
           const SizedBox(height: 12),
           _buildDateTime(),
+          if (visit.keysDeliveryStatusLabel != null) ...[
+            const SizedBox(height: 8),
+            _buildKeysDelivery(),
+          ],
           if (visit.notes != null) ...[
             const SizedBox(height: 12),
             _buildNotes(),
@@ -146,6 +150,27 @@ class VisitCardWidget extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             color: SwaTheme.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeysDelivery() {
+    return Row(
+      children: [
+        Icon(
+          Icons.vpn_key_outlined,
+          size: 16,
+          color: SwaTheme.primary,
+        ),
+        const SizedBox(width: 8),
+        Text(
+          'Remise des clés : ${visit.keysDeliveryStatusLabel}',
+          style: TextStyle(
+            fontSize: 13,
+            color: SwaTheme.textPrimary,
             fontWeight: FontWeight.w600,
           ),
         ),
